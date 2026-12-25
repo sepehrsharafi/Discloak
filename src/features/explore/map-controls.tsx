@@ -3,7 +3,7 @@
 import { clsx } from "clsx";
 import { AnimatePresence, motion, type MotionValue } from "motion/react";
 import { aerialOf } from "@/cities/aerial";
-import type { City, Place } from "@/cities/types";
+import type { City, LatLon } from "@/cities/types";
 import { Icon } from "@/components/icon";
 import type { Padding } from "@/features/map/camera";
 import { Recenter } from "@/features/map/recenter";
@@ -15,10 +15,9 @@ import { useWideScreen } from "@/lib/use-media";
 
 type Props = {
   city: City;
-  place: Place;
-  /** What the map shows until someone moves it, and what that is called. */
-  home: Bounds;
-  homeLabel: string;
+  place: LatLon;
+  /** What the map shows until someone moves it, and what that is called. Without one there is nothing to go back to. */
+  home?: { bounds: Bounds; label: string };
   padding: Padding;
   satellite: boolean;
   onSatellite: (on: boolean) => void;
@@ -28,7 +27,7 @@ type Props = {
   onOpenSlider: () => void;
   onCloseSlider: () => void;
   onYear: (year: number) => void;
-  onDraw: () => void;
+  onDraw?: () => void;
 };
 
 /** The buttons that float over the map. Going back in time takes a city that shares its old photos. */
@@ -37,14 +36,14 @@ export function MapControls(props: Props) {
 }
 
 function Row({
-  city, place, home, homeLabel, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
+  city, place, home, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
 }: Props) {
   const years = city.photoYears;
   const newest = aerialOf(city).at(-1);
   return (
     <div className="pointer-events-none fixed right-4 bottom-8 left-100 z-10 flex flex-col items-start gap-3 lg:left-120">
       <AnimatePresence>{slider && <BigYear years={years} position={position} />}</AnimatePresence>
-      <div className="flex w-full flex-wrap items-center gap-3">
+      <div className="flex w-full flex-wrap items-center gap-3 motion-safe:animate-rise">
         {years.length > 1 && (
           <TimeDial
             years={years}
@@ -59,7 +58,7 @@ function Row({
         {newest && !slider && (
           <SatelliteButton photo={newest} place={place} on={satellite} onChange={onSatellite} />
         )}
-        {!slider && (
+        {!slider && onDraw && (
           <button
             type="button"
             onClick={onDraw}
@@ -71,7 +70,7 @@ function Row({
             Draw an area
           </button>
         )}
-        {!slider && <Recenter home={home} label={homeLabel} padding={padding} />}
+        {!slider && home && <Recenter home={home.bounds} label={home.label} padding={padding} />}
       </div>
     </div>
   );
@@ -79,13 +78,13 @@ function Row({
 
 /** On a phone the map needs the room, so small round buttons stay out of the way in a corner. */
 function Corner({
-  city, place, home, homeLabel, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
+  city, place, home, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
 }: Props) {
   const years = city.photoYears;
   return (
     <>
       {!slider && (
-        <div className="pointer-events-none fixed top-[calc(4.5rem+env(safe-area-inset-top))] right-3 z-10 flex flex-col items-center gap-2.5">
+        <div className="pointer-events-none fixed top-[calc(4.5rem+env(safe-area-inset-top))] right-3 z-10 flex flex-col items-center gap-2.5 motion-safe:animate-rise">
           {aerialOf(city).length > 0 && (
             <button
               type="button"
@@ -102,10 +101,12 @@ function Corner({
               <Icon name="history" />
             </button>
           )}
-          <button type="button" aria-label="Draw an area" onClick={onDraw} className={clsx(round, "glass")}>
-            <Icon name="draw" />
-          </button>
-          <Recenter home={home} label={homeLabel} padding={padding} />
+          {onDraw && (
+            <button type="button" aria-label="Draw an area" onClick={onDraw} className={clsx(round, "glass")}>
+              <Icon name="draw" />
+            </button>
+          )}
+          {home && <Recenter home={home.bounds} label={home.label} padding={padding} />}
         </div>
       )}
       <AnimatePresence>

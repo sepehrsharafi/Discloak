@@ -7,7 +7,9 @@ import type { LatLon, Place } from "@/cities/types";
 import { YouDot } from "@/components/you-dot";
 import { circleRing, distanceBetween, isNextDoor } from "@/lib/geo";
 import { easeGlide } from "@/lib/motion";
-import { aroundCircle, cameraFor, type Padding, settle } from "./camera";
+import type { Arrival } from "@/features/explore/journey";
+import { OPENING_TIME } from "@/features/start/cloak";
+import { aroundCircle, cameraFor, closeIn, type Padding, prepare, settle } from "./camera";
 import { useMap } from "./map-context";
 import { addOutline, drawOutline, type Look, styleOutline } from "./outline";
 import { Pin } from "./pin";
@@ -63,17 +65,19 @@ type Props = {
   padding: Padding;
   /** Whether the map has landed here. */
   landed: boolean;
-  /** Set while another dot is still leading the way here. */
-  dotOnItsWay: boolean;
+  /** Set while someone comes here from the start screen, which still covers the map. Another dot leads the way then. */
+  arrival: Arrival;
   /** Whether the address of this spot is still being looked up. */
   searching: boolean;
   look: Look;
+  /** Called once there is something to see here, behind the start screen. */
+  onDrawn: () => void;
   /** Called once the map has landed and the circle starts to open. */
   onArrive: () => void;
 };
 
 /** Flies to the searched spot, then uncovers a circle around it. To a spot next door it just slides over. */
-export function Spot({ place, distance, padding, landed, dotOnItsWay, searching, look, onArrive }: Props) {
+export function Spot({ place, distance, padding, landed, arrival, searching, look, onDrawn, onArrive }: Props) {
   const map = useMap();
   const still = useReducedMotion() ?? false;
   const radius = useRef(0);
@@ -106,7 +110,12 @@ export function Spot({ place, distance, padding, landed, dotOnItsWay, searching,
       opening = animate(0, 1, { duration: still ? 0 : 0.6, ease: easeGlide, onUpdate: draw });
     };
 
-    if (before?.map === map) {
+    if (arrival === "hidden") {
+      drawOutline(map, SPOT, null);
+      flight = prepare(map, camera, { lat, lon }, onDrawn);
+    } else if (arrival === "opening") {
+      flight = closeIn(map, camera, { lat, lon }, still ? 0 : OPENING_TIME, () => uncover(0));
+    } else if (before?.map === map) {
       map.easeTo({ ...camera, ...settle });
       uncover(radius.current, before.at);
     } else if (before) {
@@ -121,13 +130,22 @@ export function Spot({ place, distance, padding, landed, dotOnItsWay, searching,
       flight?.unsubscribe();
       opening?.stop();
     };
-  }, [map, lat, lon, distance, padding, still, onArrive]);
+  }, [map, lat, lon, distance, padding, still, arrival, onDrawn, onArrive]);
+
+  // Nothing of it stays behind on a map without an address.
+  useEffect(() => {
+    if (!map) return;
+    return () => {
+      // The map itself may be gone by now, together with this screen.
+      if (map.style) drawOutline(map, SPOT, null);
+    };
+  }, [map]);
 
   useEffect(() => {
     if (map) styleOutline(map, SPOT, look);
   }, [map, look]);
 
-  if (dotOnItsWay) return null;
+  if (arrival) return null;
   // On the way there it already marks the goal.
   const dot = landed ? center : { lat, lon };
   return (

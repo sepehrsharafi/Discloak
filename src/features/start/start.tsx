@@ -1,14 +1,12 @@
 "use client";
 
-import { motion, useMotionValue, usePresence, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { defaultCity } from "@/cities";
-import type { City, Place } from "@/cities/types";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
+import type { City, LatLon, Place } from "@/cities/types";
+import { Icon } from "@/components/icon";
 import { YouDot } from "@/components/you-dot";
 import { AddressSearch } from "@/features/explore/address-search";
 import { CityPicker } from "@/features/explore/city-picker";
-import { AerialPhotos } from "@/features/map/aerial-photos";
-import { useMap } from "@/features/map/map-context";
 import { site } from "@/site.config";
 import { type Cloak, type CloakColors, createCloak } from "./cloak";
 import type { Point } from "./guide";
@@ -20,56 +18,59 @@ const headline = ["See what's coming", "to your street, and", "who's behind it."
 type Props = {
   city: City;
   onCity: (city: City) => void;
-  /** Receives where on the screen the journey starts, and how the photo stands. */
-  onChoose: (place: Place, from: Point, camera: ReturnType<Cloak["camera"]> | undefined) => void;
+  /** Called once the photos are there, or will not come. */
+  onSettled: () => void;
+  /** Called with an address someone is about to choose, so the map can get ready for it. */
+  onAim: (place: LatLon | null) => void;
+  /** Receives where on the screen it starts, and the address. Without one, someone only wants to see the map. */
+  onLeave: (from: Point, place?: Place) => void;
+  /** Whether someone is on the way to the map. The words are gone then, and only the city is left. */
+  leaving: boolean;
+  /** Where the cloak opens, once the map behind it is ready. */
+  opensAt?: Point;
+  onOpened: () => void;
 };
 
-export function Start({ city, onCity, onChoose }: Props) {
+export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensAt, onOpened }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLDivElement>(null);
   const cloak = useRef<Cloak>(null);
   const still = useReducedMotion() ?? false;
-  const map = useMap();
-  const [isFirstScreen] = useState(map === null);
-  const [present, leave] = usePresence();
-  const today = useMotionValue(defaultCity.photoYears.length - 1);
 
   useEffect(() => {
     const created = createCloak(stage.current!, colors, still);
     cloak.current = created;
+    let left = false;
+    (created?.loaded ?? Promise.resolve()).then(() => !left && onSettled());
     const wipe = (event: PointerEvent) => created?.wipeTo({ x: event.clientX, y: event.clientY });
     window.addEventListener("pointermove", wipe);
     return () => {
+      left = true;
       window.removeEventListener("pointermove", wipe);
       created?.destroy();
       cloak.current = null;
     };
-  }, [still]);
-
-  // A new map waits right behind the photo, so its own photos of that place are there when it opens.
-  useEffect(() => {
-    const camera = cloak.current?.camera();
-    if (isFirstScreen && camera) map?.jumpTo(camera);
-  }, [map, isFirstScreen]);
+  }, [still, onSettled]);
 
   useEffect(() => {
-    if (present) return;
-    const opening = cloak.current?.open(startingPoint(field.current!)) ?? Promise.resolve();
-    opening.then(leave);
-  }, [present, leave]);
+    if (leaving) cloak.current?.close();
+  }, [leaving]);
 
-  function choose(place: Place) {
-    onChoose(place, startingPoint(field.current!), cloak.current?.camera());
-  }
+  useEffect(() => {
+    if (!opensAt) return;
+    const opening = cloak.current?.open(opensAt) ?? Promise.resolve();
+    opening.then(onOpened);
+  }, [opensAt, onOpened]);
+
+  const choose = (place: Place) => onLeave(middleOf(field.current!.querySelector("label > span")!), place);
 
   return (
-    <div className={present ? "fixed inset-0 overflow-hidden bg-cloak" : "pointer-events-none fixed inset-0"}>
+    <div className={opensAt ? "pointer-events-none fixed inset-0" : "fixed inset-0 overflow-hidden bg-cloak"}>
       <div ref={stage} aria-hidden className="absolute inset-0" />
-      {/* Waits behind the cloak, so opening it reveals the map mid-flight. */}
-      <AerialPhotos years={defaultCity.photoYears} position={today} visible />
 
       <motion.main
-        animate={{ opacity: present ? 1 : 0 }}
+        inert={leaving}
+        animate={{ opacity: leaving ? 0 : 1 }}
         transition={{ duration: 0.35 }}
         className="relative flex h-full flex-col p-6 text-white md:p-10 lg:p-14"
       >
@@ -102,7 +103,17 @@ export function Start({ city, onCity, onChoose }: Props) {
             </div>
           </div>
 
-          <Examples places={city.examples} onChoose={choose} />
+          <Examples places={city.examples} onAim={onAim} onChoose={choose} />
+          <button
+            type="button"
+            onPointerEnter={() => onAim(null)}
+            onFocus={() => onAim(null)}
+            onClick={(event) => onLeave(middleOf(event.currentTarget))}
+            className="mt-6 inline-flex h-12 items-center gap-2.5 rounded-full bg-white/15 pr-5 pl-4 font-semibold inset-ring inset-ring-white/40 backdrop-blur-md transition-colors hover:bg-white/25"
+          >
+            <Icon name="map" />
+            Open the map of {city.name}
+          </button>
         </div>
 
         <p className="text-white">
@@ -113,13 +124,14 @@ export function Start({ city, onCity, onChoose }: Props) {
   );
 }
 
-/** The middle of the pink dot in the search field. */
-function startingPoint(field: HTMLElement): Point {
-  const dot = field.querySelector("label > span")!.getBoundingClientRect();
-  return { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
+function middleOf(element: Element): Point {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x: x + width / 2, y: y + height / 2 };
 }
 
-function Examples({ places, onChoose }: { places: Place[]; onChoose: (place: Place) => void }) {
+type ExamplesProps = { places: Place[]; onAim: (place: Place) => void; onChoose: (place: Place) => void };
+
+function Examples({ places, onAim, onChoose }: ExamplesProps) {
   return (
     <p className="mt-5 text-white">
       Or try{" "}
@@ -129,6 +141,8 @@ function Examples({ places, onChoose }: { places: Place[]; onChoose: (place: Pla
           <button
             type="button"
             aria-label={`${place.label}, ${place.district}`}
+            onPointerEnter={() => onAim(place)}
+            onFocus={() => onAim(place)}
             onClick={() => onChoose(place)}
             className="font-medium underline decoration-white/50 decoration-2 underline-offset-4 transition-colors hover:decoration-white"
           >

@@ -1,9 +1,8 @@
 import { animate } from "motion";
-import type { LatLon } from "@/cities/types";
-import { fromMercator } from "@/lib/mercator";
 import { cloakFragment, fullscreenVertex, trailFragment } from "./cloak-shaders";
 import { leadAway, type Point, walkTime } from "./guide";
 import { heroArea } from "./hero-area";
+import { heroPhotos } from "./hero-photos";
 
 /** One world is this many CSS pixels wide at zoom 0, as in MapLibre. */
 const WORLD = 512;
@@ -12,6 +11,11 @@ const TRAIL_SCALE = 1 / 6;
 const IDLE_AFTER = 4000;
 /** How long the opening takes to grow to its full size, in seconds. */
 const GROW = 0.6;
+/** The very first one takes its time, because it is what brings in the photo of today. */
+const FIRST_GROW = 1.8;
+/** How much of an old opening closes per second, and how much once the start screen is on its way out. */
+const FADE = 0.3;
+const FAST_FADE = 1.8;
 
 const world = 2 ** heroArea.zoom;
 const area = {
@@ -21,13 +25,18 @@ const area = {
   height: heroArea.rows / world,
 };
 
+/** How long the cloak takes to open for good, in seconds. */
+export const OPENING_TIME = 1.1;
+
 export type CloakColors = { shade: [number, number, number]; tint: [number, number, number] };
 export type Cloak = {
   wipeTo(point: Point): void;
-  /** Uncovers everything from a point outwards, then lets the page behind through. */
+  /** Settles once both photos are there, or will not come. */
+  loaded: Promise<void>;
+  /** Lets go of the mouse and closes the opening, so the city lies there in one calm color. */
+  close(): void;
+  /** Opens for good, from a point outwards, and lets the page behind through. */
   open(from: Point): Promise<void>;
-  /** Where the photo is right now, so a map behind it can line up. */
-  camera(): { center: LatLon; zoom: number };
   destroy(): void;
 };
 
@@ -64,6 +73,7 @@ function createTexture(gl: WebGL2RenderingContext) {
 
 async function loadPhoto(gl: WebGL2RenderingContext, texture: WebGLTexture, url: string) {
   const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   const image = await createImageBitmap(await response.blob());
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -93,8 +103,12 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
   /** Set while the opening moves on its own: since when, and where the mouse left it. */
   let walk: { since: number; seconds: number; from: Point } | null = null;
   let grown = 0;
+  let growTime = FIRST_GROW;
+  /** How far the old photo has come out of the plain color. */
   let ready = 0;
-  let uncovered = 0;
+  /** Whether there is a photo of today to uncover. */
+  let hasNow = false;
+  let closing = false;
   let gone = 0;
   let origin: Point = { x: 0, y: 0 };
   let clock = 0;
@@ -158,8 +172,8 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
     gl!.uniform2f(uniform("uSize"), size.width, size.height);
     // Never quite zero: a brush without a width counts as wiping everything.
     gl!.uniform1f(uniform("uBrush"), Math.max(1, Math.min(size.width, size.height) * 0.27 * easeOut(grown)));
-    gl!.uniform1f(uniform("uFade"), seconds * 0.3);
-    const stroke = brush ?? { from: { x: -9999, y: -9999 }, to: { x: -9999, y: -9999 } };
+    gl!.uniform1f(uniform("uFade"), seconds * (closing ? FAST_FADE : FADE));
+    const stroke = (hasNow && brush) || { from: { x: -9999, y: -9999 }, to: { x: -9999, y: -9999 } };
     gl!.uniform4f(uniform("uStroke"), stroke.from.x, stroke.from.y, stroke.to.x, stroke.to.y);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     trails = [trails[1], trails[0]];
@@ -190,7 +204,6 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
     gl!.uniform3f(uniform("uShade"), ...colors.shade);
     gl!.uniform3f(uniform("uTint"), ...colors.tint);
     gl!.uniform2f(uniform("uOrigin"), origin.x, origin.y);
-    gl!.uniform1f(uniform("uUncovered"), uncovered);
     gl!.uniform1f(uniform("uGone"), gone);
     gl!.uniform1f(uniform("uReady"), ready);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
@@ -201,10 +214,11 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
     // The first frame can carry a time from before the cloak was made.
     const seconds = Math.min(Math.max(0, time - lastFrame) / 1000, 0.05);
     lastFrame = time;
-    // Once it opens, the view must hold still for the map behind it.
-    if (!still && uncovered === 0) clock += seconds;
+    if (!still) clock += seconds;
     const resting = time - lastTouched > IDLE_AFTER;
-    if (resting && !(still && brush)) {
+    if (closing) {
+      brush = null;
+    } else if (hasNow && resting && !(still && brush)) {
       const path = wander();
       // Nobody has touched the page yet: start on the path itself.
       const from = brush?.to ?? path;
@@ -212,7 +226,7 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
       const to = leadAway(walk.from, path, (time - walk.since) / 1000 / walk.seconds);
       brush = { from: brush?.to ?? to, to };
     }
-    grown = Math.min(1, grown + (brush ? seconds / GROW : 0));
+    grown = Math.min(1, grown + (brush && hasNow ? seconds / growTime : 0));
     drawTrail(seconds);
     if (brush) brush = { from: brush.to, to: brush.to };
     drawCloak();
@@ -222,18 +236,29 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
   observer.observe(canvas);
   resize();
 
-  const suffix = size.width * devicePixelRatio > 1500 ? "" : "-small";
-  Promise.all([
-    loadPhoto(gl, then, `/hero/1924${suffix}.webp`),
-    loadPhoto(gl, now, `/hero/2024${suffix}.webp`),
-  ]).then(() => {
-    if (!destroyed) animate(0, 1, { duration: still ? 0 : 1.6, ease: "easeOut", onUpdate: (value) => (ready = value) });
+  /** One after the other: the old photo fills the screen, the one of today only a part of it. */
+  async function loadPhotos(gl: WebGL2RenderingContext) {
+    const photos = heroPhotos();
+    await loadPhoto(gl, then, photos.then);
+    if (destroyed) return;
+    animate(0, 1, { duration: still ? 0 : 1.2, ease: "easeOut", onUpdate: (value) => (ready = value) });
+    await loadPhoto(gl, now, photos.now);
+    // From here on the opening can grow, wherever the mouse is by now.
+    hasNow = true;
+  }
+  // Without its photos the page keeps its plain color, and everything on it still works.
+  const loaded = loadPhotos(gl).catch((error) => {
+    if (!destroyed) console.error(error);
   });
   frame = requestAnimationFrame(render);
 
   return {
+    loaded,
     wipeTo(point) {
+      lastTouched = performance.now();
       if (walk || !brush) {
+        // Not the first one any more, once that has begun.
+        if (grown > 0) growTime = GROW;
         // The mouse is back, somewhere else: open up there, and let the old opening close by itself.
         walk = null;
         grown = 0;
@@ -241,20 +266,15 @@ export function createCloak(container: HTMLElement, colors: CloakColors, still: 
       } else {
         brush = { from: brush.from, to: point };
       }
-      lastTouched = performance.now();
+    },
+    close() {
+      closing = true;
     },
     async open(from) {
       origin = from;
-      const reach = Math.hypot(size.width, size.height) + 240;
-      const wave = { duration: still ? 0 : 1.15, ease: [0.5, 0, 0.2, 1] as const };
-      await Promise.all([
-        animate(1, reach, { ...wave, onUpdate: (value) => (uncovered = value) }),
-        animate(1, reach, { ...wave, delay: still ? 0 : 0.35, onUpdate: (value) => (gone = value) }),
-      ]);
-    },
-    camera() {
-      const { x, y, zoom } = view();
-      return { center: fromMercator({ x, y }), zoom };
+      // As far as the farthest corner.
+      const reach = Math.hypot(Math.max(from.x, size.width - from.x), Math.max(from.y, size.height - from.y)) + 40;
+      await animate(1, reach, { duration: still ? 0 : OPENING_TIME, ease: [0.6, 0, 0.3, 1], onUpdate: (value) => (gone = value) });
     },
     destroy() {
       destroyed = true;

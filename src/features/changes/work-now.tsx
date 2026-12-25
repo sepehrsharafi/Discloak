@@ -1,11 +1,13 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import type { City, LatLon, WorkWindow } from "@/cities/types";
 import { SelfCard } from "@/components/card";
 import { Facts } from "@/components/facts";
 import { clockTime, dayName, isNormalWorkTime, nextDay, NORMAL_HOURS, wallClock } from "@/lib/clock";
 import { distanceBetween } from "@/lib/geo";
+import { unfold } from "@/lib/motion";
 import { useRemote } from "@/lib/use-remote";
 
 type Site = { address: string; windows: WorkWindow[]; until?: string };
@@ -90,23 +92,26 @@ export function WorkNow({ city, place, distance }: Props) {
   if (remote.status !== "ready" || sites.length === 0) return null;
 
   return (
-    <SelfCard
-      summary={
-        <>
-          <span className="block font-semibold">Can they work right now?</span>
-          <span className="block text-small text-quiet">{answer(sites, now, city.name)}</span>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <p className="text-small text-quiet">Extra night and weekend permission, next 7 days</p>
-        {sites.map((site) => (
-          <section key={site.address}>
-            <h3 className="mb-1 font-semibold">{site.address}</h3>
-            <Facts items={hoursByDay(site.windows, now)} />
-          </section>
-        ))}
-      </div>
-    </SelfCard>
+    // The answer comes later than the list below it, which makes room instead of jumping.
+    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} transition={unfold} className="overflow-hidden">
+      <SelfCard
+        summary={
+          <>
+            <span className="block font-semibold">Can they work right now?</span>
+            <span className="block text-small text-quiet">{answer(sites, now, city.name)}</span>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-small text-quiet">Extra night and weekend permission, next 7 days</p>
+          {sites.map((site) => (
+            <section key={site.address}>
+              <h3 className="mb-1 font-semibold">{site.address}</h3>
+              <Facts items={hoursByDay(site.windows, now)} />
+            </section>
+          ))}
+        </div>
+      </SelfCard>
+    </motion.div>
   );
 }

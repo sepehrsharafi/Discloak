@@ -4,6 +4,7 @@ import type { Map } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type ReactNode, useCallback, useState } from "react";
 import { defaultCity } from "@/cities";
+import { NEIGHBORHOOD, startOf } from "@/features/explore/journey";
 import { MapContext } from "./map-context";
 import { createStyle } from "./style";
 
@@ -24,12 +25,12 @@ async function loadMapLibre() {
 type MapLibre = Awaited<ReturnType<typeof loadMapLibre>>;
 
 function createMap(maplibre: MapLibre, container: HTMLElement) {
-  const { lat, lon } = defaultCity.center;
+  const { lat, lon } = startOf(defaultCity);
   const map = new maplibre.Map({
     container,
     style: createStyle(pageFont()),
     center: [lon, lat],
-    zoom: 14,
+    zoom: NEIGHBORHOOD,
     minZoom: 2,
     maxZoom: 20,
     maxPitch: 0,
@@ -48,7 +49,7 @@ function createMap(maplibre: MapLibre, container: HTMLElement) {
  * in the document, so the keyboard reaches the controls first, and not at all
  * while the start screen covers it.
  */
-export function MapStage({ covered, children }: { covered: boolean; children: ReactNode }) {
+export function MapStage({ covered, wanted, children }: { covered: boolean; /** Until then, nothing of the map loads. */ wanted: boolean; children: ReactNode }) {
   const [map, setMap] = useState<Map | "failed" | null>(null);
 
   // The map belongs to its element: a new element gets a new map, a removed one takes its map along.
@@ -59,7 +60,7 @@ export function MapStage({ covered, children }: { covered: boolean; children: Re
       .then((maplibre) => {
         if (left) return;
         const next = createMap(maplibre, element);
-        // Not "load", which waits for every tile and would hold up the photos behind the start screen.
+        // Not "load", which waits for every tile.
         next.once("style.load", () => setMap(next));
         created = next;
       })
@@ -78,7 +79,7 @@ export function MapStage({ covered, children }: { covered: boolean; children: Re
     <MapContext value={map}>
       {children}
       <div inert={covered} className="fixed inset-0 -z-1">
-        <div ref={attachMap} className="size-full" />
+        {wanted && <div ref={attachMap} className="size-full" />}
       </div>
     </MapContext>
   );

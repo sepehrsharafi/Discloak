@@ -64,7 +64,7 @@ const ProjectRow = memo(function ProjectRow({ project, highlighted, startsHere, 
         <span className="text-center">
           {size ? (
             <>
-              <span className="block font-display text-title">{size.value}</span>
+              <span className={clsx("block font-display", size.value > 99 ? "text-lead" : "text-title")}>{size.value}</span>
               <span className="block text-small text-quiet">{size.unit}</span>
             </>
           ) : (

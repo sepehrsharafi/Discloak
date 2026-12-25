@@ -1,7 +1,6 @@
 "use client";
 
-import { motion, useMotionValue } from "motion/react";
-import Link from "next/link";
+import { useMotionValue } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultCity } from "@/cities";
@@ -25,43 +24,35 @@ import { Spot } from "@/features/map/spot";
 import { TapAway } from "@/features/map/tap-away";
 import { useInView } from "@/features/map/use-in-view";
 import { StreetViewLink } from "@/features/photo/street-view-link";
-import type { Point } from "@/features/start/guide";
 import { AddressDetails } from "@/features/who/address-details";
 import { AddressRow } from "@/features/who/address-row";
 import { MissingProject } from "@/features/who/missing-project";
 import { Who } from "@/features/who/who";
 import { readArea, writeArea } from "@/lib/area";
 import { isNextDoor } from "@/lib/geo";
-import { useMedia, useWideScreen } from "@/lib/use-media";
+import { useWideScreen } from "@/lib/use-media";
 import { useRemote } from "@/lib/use-remote";
-import { site } from "@/site.config";
 import { AddressSearch } from "./address-search";
 import { CityPicker } from "./city-picker";
+import type { ScreenProps } from "./explorer";
+import { Logo } from "./logo";
 import { MapControls } from "./map-controls";
 import { PanelLoading } from "./panel-loading";
-import { Panel, sheetHeights, type SheetStop, useScreenHeight } from "./panel";
+import { Panel, type SheetStop, TopBar, useScreenHeight } from "./panel";
 import { ProjectSheet, SHEET_SHARE } from "./project-sheet";
 import { useClickedSpot } from "./use-clicked-spot";
+import { useMapPadding } from "./use-map-padding";
 import { useView } from "./use-view";
 
 /** What a new address starts with. */
 const freshView = { project: undefined, owner: undefined, area: undefined, kind: undefined, lights: false } as const;
 
-type Props = {
-  /** Where the pink dot left the start screen, while the map is still on its way. */
-  departure: Point | null;
-  /** Whether the start screen is still opening on top of the map. */
-  opening: boolean;
-  onArrive: () => void;
-};
-
-export function Block({ departure, opening, onArrive }: Props) {
+/** One address, and what is going on around it. */
+export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const router = useRouter();
   const wide = useWideScreen();
-  /** Where the panel gets its full width. Matches Tailwind's `lg`. */
-  const roomy = useMedia("(width >= 64rem)");
   const screenHeight = useScreenHeight();
-  const { peek } = sheetHeights(screenHeight);
+  const padding = useMapPadding();
   const mapFailed = useMapFailed();
   const { view, update, close } = useView();
   const city = view?.city ?? defaultCity;
@@ -125,13 +116,6 @@ export function Block({ departure, opening, onArrive }: Props) {
     return ofKind.length > 0 ? ofKind : within;
   }, [within, view?.kind]);
 
-  const padding = useMemo(
-    (): Padding =>
-      wide
-        ? { top: 40, right: 40, bottom: 120, left: roomy ? 488 : 400 }
-        : { top: 72, right: 16, bottom: peek + 16, left: 16 },
-    [wide, roomy, peek],
-  );
   /** A phone has less room for the map while something is open. */
   const tighter = useMemo(
     (): Padding => (wide ? padding : { ...padding, bottom: Math.round(screenHeight * SHEET_SHARE) }),
@@ -262,23 +246,19 @@ export function Block({ departure, opening, onArrive }: Props) {
       aside={wide ? undefined : cityPicker}
     />
   );
-  const logo = (
-    <Link href="/" className="font-display text-body md:text-lead">
-      {site.name}
-    </Link>
-  );
 
   return (
     <>
-      <AerialPhotos years={aerial} position={position} visible={opening || showsPhotos} sliding={slider} />
+      <AerialPhotos years={aerial} position={position} visible={showsPhotos} sliding={slider} />
       <Spot
         place={place}
         distance={view.distance}
         padding={padding}
         landed={landed}
-        dotOnItsWay={Boolean(departure)}
+        arrival={arrival}
         searching={unnamed}
         look={night || area || drawing ? "none" : look}
+        onDrawn={onDrawn}
         onArrive={land}
       />
       {landed && corners && (
@@ -323,7 +303,6 @@ export function Block({ departure, opening, onArrive }: Props) {
           onGo={goToBuilding}
         />
       )}
-      {departure && !mapFailed && <TravelingDot from={departure} padding={padding} />}
       {mapFailed && <MapFailed />}
 
       {drawing && (
@@ -340,7 +319,7 @@ export function Block({ departure, opening, onArrive }: Props) {
       )}
 
       {!wide && !drawing && (
-        <div className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-30">{search}</div>
+        <TopBar arrival={arrival}>{search}</TopBar>
       )}
       <ProjectSheet id={isCovered ? (opened?.id ?? place.label) : undefined} label={subject?.address} onClose={closeDetails}>
         {details}
@@ -348,13 +327,13 @@ export function Block({ departure, opening, onArrive }: Props) {
 
       <Panel
         away={sheetAway}
-        takesFocus={Boolean(departure)}
+        arrival={arrival}
         stop={stop}
         onStop={setStop}
         header={
           <>
             <div className="mb-3 flex items-center justify-between">
-              {logo}
+              <Logo />
               {cityPicker}
             </div>
             {search}
@@ -393,7 +372,7 @@ export function Block({ departure, opening, onArrive }: Props) {
               onDraw={startDrawing}
             />
             {/* On a phone the map has no room for it. */}
-            {!wide && logo}
+            {!wide && <Logo />}
           </div>
         )}
       </Panel>
@@ -402,8 +381,7 @@ export function Block({ departure, opening, onArrive }: Props) {
         <MapControls
           city={city}
           place={place}
-          home={home}
-          homeLabel={area ? "your area" : place.label}
+          home={{ bounds: home, label: area ? "your area" : place.label }}
           padding={padding}
           satellite={satellite}
           onSatellite={(on) => update({ satellite: on })}
@@ -432,20 +410,4 @@ function useNightColors(night: boolean) {
       delete root.dataset.night;
     };
   }, [night]);
-}
-
-/** The dot that leaves the search field and leads the camera to its place on the map. */
-function TravelingDot({ from, padding }: { from: Point; padding: Padding }) {
-  const x = (padding.left + window.innerWidth - padding.right) / 2;
-  const y = (padding.top + window.innerHeight - padding.bottom) / 2;
-  return (
-    <motion.div
-      initial={{ x: from.x, y: from.y }}
-      animate={{ x, y }}
-      transition={{ type: "spring", visualDuration: 1.8, bounce: 0.1 }}
-      className="pointer-events-none fixed top-0 left-0 z-30"
-    >
-      <YouDot className="size-5 -translate-1/2 ring-4 ring-white" />
-    </motion.div>
-  );
 }

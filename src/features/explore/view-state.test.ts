@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cities } from "@/cities";
-import { readView, viewHref } from "./view-state";
+import { browseHref, readBrowsedCity, readView, viewHref } from "./view-state";
 
 const [city] = cities;
 const read = (href: string) => readView(new URLSearchParams(href.split("?")[1]));
@@ -23,6 +23,15 @@ describe("the address of a view", () => {
     const area = "40.75000,-73.98000_40.76000,-73.98000_40.76000,-73.97000";
     expect(read(viewHref({ city, place, area }))?.area).toBe(area);
     expect(read(viewHref({ city, place, area: "40.75,-73.98" }))?.area).toBeUndefined();
+  });
+
+  it("can be a whole city, until there is an address", () => {
+    const place = { label: "350 Park Avenue", district: "Manhattan", lat: 40.758307, lon: -73.973729 };
+    const browsed = (href: string) => readBrowsedCity(new URLSearchParams(href.split("?")[1]));
+    expect(browsed(browseHref(city))).toBe(city);
+    expect(browsed(viewHref({ city, place }))).toBeNull();
+    expect(browsed("/map")).toBeNull();
+    expect(browsed("/map?city=atlantis")).toBeNull();
   });
 
   it("is nothing without a location", () => {

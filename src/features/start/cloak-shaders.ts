@@ -50,7 +50,6 @@ uniform vec4 uPhoto;
 uniform vec3 uShade;
 uniform vec3 uTint;
 uniform vec2 uOrigin;
-uniform float uUncovered;
 uniform float uGone;
 uniform float uReady;
 in vec2 vPoint;
@@ -70,14 +69,18 @@ void main() {
     texture(uTrail, vPoint + vec2(texel.x, 0.0)).r - texture(uTrail, vPoint - vec2(texel.x, 0.0)).r,
     texture(uTrail, vPoint + vec2(0.0, texel.y)).r - texture(uTrail, vPoint - vec2(0.0, texel.y)).r);
 
-  float away = distance(point, uOrigin);
-  float wave = 1.0 - smoothstep(uUncovered - 160.0, uUncovered, away);
-  float field = max(texture(uTrail, vPoint).r, wave * step(0.5, uUncovered));
+  // How far outside the final opening this is, in pixels. That one has the same lip as the small ones.
+  vec2 outward = point - uOrigin;
+  float outside = uGone > 0.5 ? length(outward) - uGone : 1e4;
+  float lip = 1.0 - smoothstep(0.0, 44.0, outside);
+
+  float field = texture(uTrail, vPoint).r;
   float open = smoothstep(0.44, 0.48, field);
   float rim = smoothstep(0.38, 0.47, field) * (1.0 - smoothstep(0.47, 0.58, field));
 
   // The edge bends the photo a little, like the lip of a lens.
-  vec2 place = uPhoto.xy + (point - uSize * 0.5) * uPhoto.zw;
+  vec2 bent = point - outward / max(length(outward), 1.0) * lip * lip * 26.0;
+  vec2 place = uPhoto.xy + (bent - uSize * 0.5) * uPhoto.zw;
   vec3 now = grade(texture(uNow, place - slope * rim * 0.02).rgb);
   float light = texture(uThen, place + slope * rim * 0.01).r;
   vec3 cloak = mix(uShade, uTint, smoothstep(0.08, 0.95, light) * uReady);
@@ -85,6 +88,6 @@ void main() {
   vec3 result = mix(cloak, now, open * uReady);
   result += rim * rim * open * 0.45 * uReady;
 
-  float left = uGone > 0.5 ? smoothstep(uGone - 220.0, uGone, away) : 1.0;
-  color = vec4(result, 1.0) * left;
+  result += lip * lip * 0.5;
+  color = vec4(result, 1.0) * smoothstep(-6.0, 6.0, outside);
 }`;

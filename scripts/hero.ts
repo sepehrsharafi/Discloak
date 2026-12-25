@@ -9,6 +9,8 @@ import { newYork } from "../src/cities/new-york";
 import { heroArea } from "../src/features/start/hero-area";
 
 const TILE = 256;
+/** The first thing a visitor waits for, so every kilobyte counts. AVIF is half the size of WebP here. */
+const sizes = [["", 2560, 42], ["-small", 1600, 44]] as const;
 const folder = path.join(process.cwd(), "public", "hero");
 const { zoom, column, row, columns, rows } = heroArea;
 
@@ -39,8 +41,9 @@ await Promise.all(
     const full = await stitch(year);
     const image = sharp(full);
     if (year === 1924) image.grayscale().normalise();
-    await image.clone().webp({ quality: 68 }).toFile(path.join(folder, `${year}.webp`));
-    await image.clone().resize(columns * TILE * 0.5).webp({ quality: 66 }).toFile(path.join(folder, `${year}-small.webp`));
+    for (const [name, width, quality] of sizes) {
+      await image.clone().resize(width).avif({ quality, effort: 6 }).toFile(path.join(folder, `${year}${name}.avif`));
+    }
     console.log(`${year}: done`);
   }),
 );

@@ -4,6 +4,7 @@ import { motion, useDragControls } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 import { glide } from "@/lib/motion";
 import { useWideScreen } from "@/lib/use-media";
+import type { Arrival } from "./journey";
 
 export type SheetStop = "peek" | "half" | "full";
 
@@ -26,9 +27,12 @@ export function useScreenHeight() {
   );
 }
 
+/** The cloak gets a head start, so the panel comes in over the map and not over the start screen. */
+const arriving = { ...glide, visualDuration: 0.6, delay: 0.5 };
+
 type Props = {
-  /** Someone just arrived from the start screen, so the panel slides in and the keyboard should carry on here. */
-  takesFocus: boolean;
+  /** Set while someone comes from the start screen. The panel then slides in, and the keyboard carries on here. */
+  arrival: Arrival;
   /** Stands above the content on a wide screen. A phone has it on top of the map instead. */
   header: ReactNode;
   children: ReactNode;
@@ -39,34 +43,50 @@ type Props = {
 };
 
 /** A card beside the map, or on a phone a sheet that slides up over it. */
-export function Panel({ takesFocus, header, children, ...sheet }: Props) {
+export function Panel({ header, children, ...sheet }: Props) {
   const section = useRef<HTMLElement>(null);
   const wide = useWideScreen();
+
+  const { arrival } = sheet;
+  const takesFocus = arrival !== null;
 
   useEffect(() => {
     if (takesFocus) section.current?.focus({ preventScroll: true });
   }, [takesFocus]);
 
-  if (wide) return <Side section={section} slidesIn={takesFocus} header={header}>{children}</Side>;
-  return <Sheet section={section} slidesIn={takesFocus} {...sheet}>{children}</Sheet>;
+  if (wide) return <Side section={section} arrival={arrival} header={header}>{children}</Side>;
+  return <Sheet section={section} {...sheet}>{children}</Sheet>;
+}
+
+/** The search field on a phone, on top of the map. */
+export function TopBar({ arrival, children }: Pick<Props, "arrival" | "children">) {
+  return (
+    <motion.div
+      initial={arrival ? { y: "-250%" } : false}
+      animate={{ y: arrival === "hidden" ? "-250%" : 0 }}
+      transition={arriving}
+      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-30"
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 type Section = {
   section: RefObject<HTMLElement | null>;
-  /** Otherwise it takes the place of `BlockLoading` at once. */
-  slidesIn: boolean;
   children: ReactNode;
-};
+} & Pick<Props, "arrival">;
 
-function Side({ section, slidesIn, header, children }: Section & Pick<Props, "header">) {
+function Side({ section, arrival, header, children }: Section & Pick<Props, "header">) {
   return (
     <motion.section
       ref={section}
       tabIndex={-1}
       aria-label="About this spot"
-      initial={slidesIn && { x: "-110%" }}
-      animate={{ x: 0 }}
-      transition={{ ...glide, visualDuration: 0.8 }}
+      // Without an arrival it takes the place of `BlockLoading` at once.
+      initial={arrival ? { x: "-110%" } : false}
+      animate={{ x: arrival === "hidden" ? "-110%" : 0 }}
+      transition={arriving}
       className="fixed inset-y-4 left-4 z-10 flex w-88 flex-col overflow-hidden rounded-4xl bg-surface shadow-2xl shadow-midnight/20 outline-none lg:w-108"
     >
       <div className="px-6 pt-5">{header}</div>
@@ -77,7 +97,7 @@ function Side({ section, slidesIn, header, children }: Section & Pick<Props, "he
 
 const higher: Record<SheetStop, SheetStop> = { peek: "half", half: "full", full: "peek" };
 
-function Sheet({ section, slidesIn, children, stop, onStop, away }: Section & Pick<Props, "stop" | "onStop" | "away">) {
+function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pick<Props, "stop" | "onStop" | "away">) {
   const heights = sheetHeights(useScreenHeight());
   const controls = useDragControls();
   const dragged = useRef(false);
@@ -96,9 +116,9 @@ function Sheet({ section, slidesIn, children, stop, onStop, away }: Section & Pi
       tabIndex={-1}
       inert={away}
       aria-label="About this spot"
-      initial={slidesIn && { y: heights.full }}
-      animate={{ y: away ? heights.full + 40 : offset }}
-      transition={glide}
+      initial={arrival ? { y: heights.full + 40 } : false}
+      animate={{ y: away || arrival === "hidden" ? heights.full + 40 : offset }}
+      transition={arrival ? arriving : glide}
       drag="y"
       dragListener={false}
       dragControls={controls}

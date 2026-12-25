@@ -55,6 +55,13 @@ export function readView(params: URLSearchParams): ViewState | null {
   };
 }
 
+/** The city someone is looking around in, without an address. */
+export function readBrowsedCity(params: URLSearchParams): City | null {
+  return params.has("at") ? null : (findCity(params.get("city") ?? "") ?? null);
+}
+
+export const browseHref = (city: Pick<City, "id">) => `/map?city=${city.id}`;
+
 type Destination = Partial<Omit<ViewState, "city">> & { city: Pick<City, "id">; place: Place };
 
 export function viewHref({ city, place, distance, area, kind, project, owner, lights, satellite, year }: Destination) {
