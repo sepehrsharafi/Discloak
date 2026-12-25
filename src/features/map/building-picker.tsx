@@ -1,6 +1,6 @@
 "use client";
 
-import type { Feature, FeatureCollection } from "geojson";
+import type { FeatureCollection, Polygon } from "geojson";
 import type { GeoJSONSource, Map, MapMouseEvent } from "maplibre-gl";
 import { useEffect } from "react";
 import type { City, LatLon } from "@/cities/types";
@@ -34,7 +34,14 @@ export function BuildingPicker({ city, onPick }: Props) {
     addLayer(map);
     const canvas = map.getCanvas();
 
-    const highlight = (data: Feature | FeatureCollection) => map.getSource<GeoJSONSource>(HOVERED)?.setData(data);
+    /** The corners of the building that is lit. Everything sent to the map makes it draw again, so the same one is not sent twice. */
+    let lit = "";
+    const highlight = (building?: Polygon) => {
+      const corners = building ? JSON.stringify(building.coordinates) : "";
+      if (corners === lit) return;
+      lit = corners;
+      map.getSource<GeoJSONSource>(HOVERED)?.setData(building ? { type: "Feature", properties: {}, geometry: building } : nothing);
+    };
     const buildingAt = ({ point, lngLat }: MapMouseEvent) => {
       if (map.getZoom() < CLOSE) return;
       const shapes = map.queryRenderedFeatures(point, { layers: ["building"] }).map(({ geometry }) => geometry);
@@ -53,14 +60,14 @@ export function BuildingPicker({ city, onPick }: Props) {
       map.on("mousemove", (event) => {
         const building = buildingAt(event);
         canvas.style.cursor = building ? "pointer" : "";
-        highlight(building ? { type: "Feature", properties: {}, geometry: building } : nothing);
+        highlight(building);
       }),
-      map.on("mouseout", () => highlight(nothing)),
+      map.on("mouseout", () => highlight()),
       map.on("click", pick),
     ];
     return () => {
       canvas.style.cursor = "";
-      if (map.getSource(HOVERED)) highlight(nothing);
+      highlight();
       listeners.forEach((listener) => listener.unsubscribe());
     };
   }, [map, city, onPick]);

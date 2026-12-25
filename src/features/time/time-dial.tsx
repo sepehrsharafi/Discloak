@@ -169,7 +169,11 @@ export function BigYear({ years, position }: Pick<Props, "years" | "position">) 
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 40 }}
       transition={glide}
-      className="font-display text-year text-white drop-shadow-[0_4px_24px_rgb(12_13_43/0.55)]"
+      className={clsx(
+        "relative font-display text-year text-white max-md:w-fit md:drop-shadow-[0_4px_24px_rgb(12_13_43/0.55)]",
+        // A shadow of the digits themselves would be drawn anew in every frame they roll, which is too much for a phone.
+        "max-md:before:absolute max-md:before:-inset-x-6 max-md:before:-inset-y-5 max-md:before:-z-1 max-md:before:bg-radial max-md:before:from-midnight/45 max-md:before:to-transparent max-md:before:to-70%",
+      )}
     >
       <RollingNumber value={year} plain />
     </motion.p>

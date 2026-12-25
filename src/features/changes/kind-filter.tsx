@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { RadioGroup } from "radix-ui";
+import { memo } from "react";
 import type { ListedProject, ProjectKind } from "@/cities/types";
 import { KindGlyph } from "@/components/kind-glyph";
 import { kinds } from "@/features/explore/view-state";
@@ -21,7 +22,7 @@ type Props = {
 };
 
 /** How many there are of each kind, what its mark on the map looks like, and a way to see only those. */
-export function KindFilter({ projects, value, onChange }: Props) {
+export const KindFilter = memo(function KindFilter({ projects, value, onChange }: Props) {
   const options = [
     { id: EVERY_KIND, label: "All", count: projects.length },
     ...kinds.map((kind) => ({
@@ -58,4 +59,4 @@ export function KindFilter({ projects, value, onChange }: Props) {
       ))}
     </RadioGroup.Root>
   );
-}
+});

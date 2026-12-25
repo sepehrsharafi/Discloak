@@ -1,5 +1,6 @@
 "use client";
 
+import type { MotionValue } from "motion/react";
 import type { City, LinkedBuilding, LinkedBuildings } from "@/cities/types";
 import { useRemote } from "@/lib/use-remote";
 import { LinkedSection } from "./linked-section";
@@ -12,7 +13,7 @@ type Props = {
   city: City;
   subject: { address: string; lotId?: string };
   /** Whether the linked buildings are lit up, and how many of them so far, from 0 to 1. */
-  lights: { on: boolean; progress: number };
+  lights: { on: boolean; progress: MotionValue<number> };
   onLights: (on: boolean) => void;
   onPoint: (building: LinkedBuilding | null) => void;
   onGo: (building: LinkedBuilding) => void;

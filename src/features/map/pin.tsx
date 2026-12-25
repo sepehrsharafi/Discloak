@@ -4,6 +4,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { LatLon } from "@/cities/types";
 import { useMap } from "./map-context";
+import { pinsOn } from "./pin-layer";
 
 type Props = LatLon & { className?: string; children: ReactNode };
 
@@ -16,18 +17,7 @@ export function Pin({ lat, lon, className = "", children }: Props) {
   const pin = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!map) return;
-    const follow = () => {
-      const { x, y } = map.project([lon, lat]);
-      if (pin.current) pin.current.style.transform = `translate(${x}px, ${y}px)`;
-    };
-    follow();
-    map.on("move", follow);
-    map.on("resize", follow);
-    return () => {
-      map.off("move", follow);
-      map.off("resize", follow);
-    };
+    if (map && pin.current) return pinsOn(map).hold(pin.current, { lat, lon });
   }, [map, lat, lon]);
 
   if (!map) return null;
@@ -35,6 +25,6 @@ export function Pin({ lat, lon, className = "", children }: Props) {
     <div ref={pin} className={`absolute top-0 left-0 ${className}`}>
       <div className="w-max -translate-1/2">{children}</div>
     </div>,
-    map.getCanvasContainer(),
+    pinsOn(map).element,
   );
 }

@@ -47,7 +47,8 @@ const ProjectRow = memo(function ProjectRow({ project, highlighted, startsHere, 
   }, [startsHere]);
 
   return (
-    <li onPointerEnter={() => onHighlight(id)} onPointerLeave={() => onHighlight(null)}>
+    // A long list costs nothing where nobody sees it. The browser needs a guess at how high those rows are.
+    <li className="[contain-intrinsic-size:auto_5.625rem] [content-visibility:auto]" onPointerEnter={() => onHighlight(id)} onPointerLeave={() => onHighlight(null)}>
       <button
         ref={row}
         type="button"
@@ -55,7 +56,8 @@ const ProjectRow = memo(function ProjectRow({ project, highlighted, startsHere, 
         onFocus={() => onHighlight(id)}
         onBlur={() => onHighlight(null)}
         className={clsx(
-          "grid w-full scroll-my-6 grid-cols-[2.5rem_1fr_auto_auto] items-center gap-x-3 rounded-2xl p-4 text-left transition-colors duration-200",
+          // Drawn inside, because a row that can be skipped is cut off at its edge.
+          "grid w-full scroll-my-6 focus-visible:-outline-offset-3 grid-cols-[2.5rem_1fr_auto_auto] items-center gap-x-3 rounded-2xl p-4 text-left transition-colors duration-200",
           highlighted ? "bg-line" : "bg-wash hover:bg-line/70",
         )}
       >

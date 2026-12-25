@@ -41,9 +41,11 @@ export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensA
   /** Where on the screen the building site of the story is. */
   const [place, setPlace] = useState<Point>({ x: 0, y: 0 });
   const still = useReducedMotion() ?? false;
+  /** Counts how often the browser took the graphics card away, which it does to pages nobody looks at. */
+  const [losses, setLosses] = useState(0);
 
   useEffect(() => {
-    const created = createCloak(stage.current!, { colors, still, onPlace: setPlace });
+    const created = createCloak(stage.current!, { colors, still, onPlace: setPlace, onLost: () => setLosses((count) => count + 1) });
     cloak.current = created;
     const measured = new ResizeObserver(() =>
       created?.setWords(name.current!.getBoundingClientRect(), words.current!.getBoundingClientRect()),
@@ -54,13 +56,13 @@ export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensA
       created?.destroy();
       cloak.current = null;
     };
-  }, [still]);
+  }, [still, losses]);
 
-  const { story, beat, started, playing, setPlaying } = useTelling({ stories: storiesOf(city.id), cloak, still, over: leaving, onReady: onSettled });
+  const { story, beat, started, playing, setPlaying } = useTelling({ stories: storiesOf(city.id), cloak, losses, still, over: leaving, onReady: onSettled });
 
   useEffect(() => {
     if (leaving) cloak.current?.close();
-  }, [leaving]);
+  }, [leaving, losses]);
 
   useEffect(() => {
     if (!opensAt) return;

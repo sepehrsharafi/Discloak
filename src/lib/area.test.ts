@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, cornersOf, readArea, writeArea } from "./area";
+import { boundsOf, cornersOf, readArea, roundOut, writeArea } from "./area";
 
 const square = [{ lat: 40.75, lon: -73.98 }, { lat: 40.76, lon: -73.98 }, { lat: 40.76, lon: -73.97 }];
 
@@ -13,6 +13,29 @@ describe("an area in a web address", () => {
     for (const text of [null, "", "1,2_3,4", "1,2_3,4_x,5", "1,2_3,4_95,5", "1,2_3,4_,5", Array(41).fill("1,2").join("_")]) {
       expect(readArea(text)).toBeNull();
     }
+  });
+});
+
+describe("the area to ask for", () => {
+  const seen = (lat: number, lon: number) => [
+    { lat: lat + 0.004, lon: lon - 0.004 }, { lat: lat + 0.004, lon: lon + 0.004 },
+    { lat: lat - 0.004, lon: lon + 0.004 }, { lat: lat - 0.004, lon: lon - 0.004 },
+  ];
+
+  it("holds everything that shows, and not much more", () => {
+    for (const [lat, lon] of [[40.6862, -73.9785], [-33.87, 151.21], [51.5, 0.001]]) {
+      const [shown, asked] = [boundsOf(seen(lat, lon)), boundsOf(roundOut(seen(lat, lon)))];
+      expect(asked.south).toBeLessThanOrEqual(shown.south);
+      expect(asked.west).toBeLessThanOrEqual(shown.west);
+      expect(asked.north).toBeGreaterThanOrEqual(shown.north);
+      expect(asked.east).toBeGreaterThanOrEqual(shown.east);
+      expect(asked.east - asked.west).toBeLessThanOrEqual(0.008 * 1.5);
+    }
+  });
+
+  it("stays the same for most small moves", () => {
+    const asked = Array.from({ length: 50 }, (_, step) => writeArea(roundOut(seen(40.6862, -73.9785 + step * 0.00002))));
+    expect(new Set(asked).size).toBeLessThanOrEqual(3);
   });
 });
 

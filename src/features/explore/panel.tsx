@@ -69,7 +69,7 @@ export function TopBar({ arrival, children }: Pick<Props, "arrival" | "children"
       initial={arrival ? { y: "-250%" } : false}
       animate={{ y: arrival === "hidden" ? "-250%" : 0 }}
       transition={arriving}
-      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-30"
+      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-30 [view-transition-name:top-bar]"
     >
       {children}
     </motion.div>
@@ -93,7 +93,7 @@ function Side({ section, arrival, header, details, children }: Section & Pick<Pr
       initial={arrival ? { x: "-110%" } : false}
       animate={{ x: arrival === "hidden" ? "-110%" : 0 }}
       transition={arriving}
-      className="fixed inset-y-4 left-4 z-10 flex w-88 flex-col overflow-hidden rounded-4xl bg-surface shadow-2xl shadow-midnight/20 outline-none lg:w-108"
+      className="fixed inset-y-4 left-4 z-10 [view-transition-name:panel] flex w-88 flex-col overflow-hidden rounded-4xl bg-surface shadow-2xl shadow-midnight/20 outline-none lg:w-108"
     >
       <div className="px-6 pt-5">{header}</div>
       <div className="relative mt-3 min-h-0 flex-1 overflow-clip [--arrive-from:translateX(2rem)]">

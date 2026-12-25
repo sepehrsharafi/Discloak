@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultCity } from "@/cities";
 import { aerialOf } from "@/cities/aerial";
-import type { LatLon, LinkedBuilding, LinkedBuildings, Place } from "@/cities/types";
+import type { LatLon, LinkedBuilding, LinkedBuildings, Place, ProjectKind } from "@/cities/types";
 import { BackButton } from "@/components/back-button";
 import { YouDot } from "@/components/you-dot";
 import { Changes, type Found } from "@/features/changes/changes";
@@ -19,7 +19,7 @@ import { DrawArea } from "@/features/map/draw-area";
 import { useMapFailed } from "@/features/map/map-context";
 import { MapFailed } from "@/features/map/map-failed";
 import { Miss } from "@/features/map/miss";
-import { Night } from "@/features/map/night";
+import { Night, useLightsReady } from "@/features/map/night";
 import { ProjectMarks } from "@/features/map/project-marks";
 import { Spot } from "@/features/map/spot";
 import { TapAway } from "@/features/map/tap-away";
@@ -43,6 +43,7 @@ import { ProjectSheet, SHEET_SHARE } from "./project-sheet";
 import { useClickedSpot } from "./use-clicked-spot";
 import { useMapPadding } from "./use-map-padding";
 import { useView } from "./use-view";
+import type { Distance } from "./view-state";
 
 /** What a new address starts with. */
 const freshView = { project: undefined, owner: undefined, area: undefined, kind: undefined, lights: false } as const;
@@ -62,7 +63,8 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const [stop, setStop] = useState<SheetStop>("peek");
   const [cameFrom, setCameFrom] = useState<string>();
   const [drawing, setDrawing] = useState(false);
-  const [progress, setProgress] = useState(0);
+  /** How many of the linked buildings are lit so far, from 0 to 1. It changes all the time, so only the counter follows it. */
+  const progress = useMotionValue(0);
   const [pointedAt, setPointedAt] = useState<LinkedBuilding | null>(null);
 
   const place = view?.place;
@@ -149,6 +151,19 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     },
     [update],
   );
+  const openProject = useCallback(
+    (id: string) => {
+      setCameFrom(id);
+      update({ project: id, owner: undefined, lights: false });
+    },
+    [update],
+  );
+  const startDrawing = useCallback(() => {
+    setHighlighted(null);
+    setDrawing(true);
+  }, []);
+  const setDistance = useCallback((distance: Distance) => update({ distance }), [update]);
+  const setKind = useCallback((kind: ProjectKind | undefined) => update({ kind }), [update]);
   const goToBuilding = useCallback(
     ({ address, ...building }: LinkedBuilding) => goTo({ ...building, label: address }),
     [goTo],
@@ -173,24 +188,17 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   // Any earlier, it would cut the flight short.
   useInView(landed && !slider ? subject : undefined, tighter);
   const night = landed && linked.status === "ready" ? (linked.data?.buildings ?? null) : null;
-  useNightColors(Boolean(night));
+  const isDark = useNightColors(Boolean(night));
+  useLightsReady(landed && Boolean(subject?.lotId) && city.supports.owners);
 
   if (!view || !place) return null;
 
   const look = showsPhotos ? "photo" : "map";
   const hasOwners = city.supports.owners || city.supports.lobbying;
 
-  function openProject(id: string) {
-    setCameFrom(id);
-    update({ project: id, owner: undefined, lights: false });
-  }
   function openOwner() {
     setCameFrom(undefined);
     update({ owner: true });
-  }
-  function startDrawing() {
-    setHighlighted(null);
-    setDrawing(true);
   }
   function closeDetails() {
     setHighlighted(null);
@@ -203,7 +211,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
       subject={subject}
       lights={{ on: Boolean(night), progress }}
       onLights={(on) => {
-        setProgress(0);
+        progress.set(0);
         setPointedAt(null);
         update({ lights: on, year: undefined });
       }}
@@ -307,12 +315,12 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
           onOpen={openProject}
         />
       )}
-      {night && subject && (
+      {night && isDark && subject && (
         <Night
           origin={subject}
           buildings={night}
           padding={tighter}
-          onProgress={setProgress}
+          progress={progress}
           pointedAt={pointedAt}
           onPoint={setPointedAt}
           onGo={goToBuilding}
@@ -380,13 +388,15 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
               within={within}
               isBusyHere={here.length > 0}
               shown={shown}
-              view={view}
+              distance={view.distance}
+              area={area}
+              kind={view.kind}
               cameFrom={wide && !details ? cameFrom : undefined}
               highlighted={highlighted}
               onHighlight={setHighlighted}
               onOpen={openProject}
-              onDistance={(distance) => update({ distance })}
-              onKind={(kind) => update({ kind })}
+              onDistance={setDistance}
+              onKind={setKind}
               onDraw={startDrawing}
             />
             {/* On a phone the map has no room for it. */}
@@ -418,14 +428,30 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   );
 }
 
-/** Turns the whole page dark, for as long as this screen is the one showing. */
+/**
+ * Turns the whole page dark, for as long as this screen is the one showing.
+ * Says when the fade has begun: the page stands still for a moment before that,
+ * and nothing else should be moving by then.
+ */
 function useNightColors(night: boolean) {
+  const [isDark, setIsDark] = useState(false);
   useEffect(() => {
     if (!night) return;
-    const root = document.documentElement;
-    root.dataset.night = "";
+    let current = true;
+    const turn = (dark: boolean) => fadeTo(() => document.documentElement.toggleAttribute("data-night", dark));
+    turn(true).then(() => current && setIsDark(true));
     return () => {
-      delete root.dataset.night;
+      current = false;
+      setIsDark(false);
+      void turn(false);
     };
   }, [night]);
+  return isDark;
+}
+
+/** The browser fades from a picture of the panels to the new ones, instead of coloring every element anew in each frame. */
+async function fadeTo(change: () => void) {
+  if (!document.startViewTransition) return change();
+  // Without a fade, such as in a hidden tab, the change itself still happens.
+  await document.startViewTransition(change).ready.catch(() => {});
 }

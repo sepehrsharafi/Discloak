@@ -45,7 +45,9 @@ export function warmUp(city: City) {
 
 /** What may be meant so far: the streets at once, the houses as soon as they are found. */
 export function useSuggestions(city: City, query: string, onSettled: (suggestions: Suggestions) => void) {
-  const [latest, setLatest] = useState(nothing);
+  const [answer, setAnswer] = useState<{ city: City; latest: Suggestions }>({ city, latest: nothing });
+  // What was found in another city says nothing about this one.
+  const latest = answer.city === city ? answer.latest : nothing;
   const settle = useEffectEvent(onSettled);
 
   useEffect(() => {
@@ -58,14 +60,16 @@ export function useSuggestions(city: City, query: string, onSettled: (suggestion
     function finish(places: Place[], failed: boolean) {
       if (signal.aborted) return;
       controller.abort();
-      const answer = { query, places, failed, complete: true };
-      setLatest(answer);
-      settle(answer);
+      const found = { query, places, failed, complete: true };
+      setAnswer({ city, latest: found });
+      settle(found);
     }
     function showStreets(places: Place[], isLate: boolean) {
       if (signal.aborted || places.length === 0) return;
-      setLatest((shown) =>
-        isLate || !shown.complete || shown.places.length === 0 ? { query, places, failed: false, complete: false } : shown,
+      setAnswer((shown) =>
+        isLate || shown.city !== city || !shown.latest.complete || shown.latest.places.length === 0
+          ? { city, latest: { query, places, failed: false, complete: false } }
+          : shown,
       );
     }
 

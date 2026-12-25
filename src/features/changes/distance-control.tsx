@@ -2,12 +2,13 @@
 
 import { motion } from "motion/react";
 import { RadioGroup } from "radix-ui";
+import { memo } from "react";
 import { type Distance, distances } from "@/features/explore/view-state";
 import { snap } from "@/lib/motion";
 
 type Props = { value: Distance; onChange: (distance: Distance) => void };
 
-export function DistanceControl({ value, onChange }: Props) {
+export const DistanceControl = memo(function DistanceControl({ value, onChange }: Props) {
   return (
     <RadioGroup.Root
       aria-label="Distance"
@@ -33,4 +34,4 @@ export function DistanceControl({ value, onChange }: Props) {
       ))}
     </RadioGroup.Root>
   );
-}
+});

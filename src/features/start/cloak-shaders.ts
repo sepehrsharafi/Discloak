@@ -26,6 +26,7 @@ uniform vec4 uView;
 /** Where the loaded piece of each photo starts, and which share of the width it is. */
 uniform vec2 uThenCrop;
 uniform vec2 uNowCrop;
+uniform vec2 uLotCrop;
 uniform vec3 uShade;
 uniform vec3 uTint;
 /** How far the words reach, from the left or from the bottom. */
@@ -79,12 +80,20 @@ float turned(float before, float progress) {
   return share * share * (3.0 - 2.0 * share);
 }
 
+/** A small version of the lot, whose pixels reach farther than the line around it. */
+const float NEARBY = 4.0;
+
 /** A thin line around the lot, so a small one is easy to find too. */
 float outlineAt(vec2 place) {
+  vec2 across = dFdx(place);
+  vec2 down = dFdy(place);
+  // Most of the screen is nowhere near the lot, and has nothing to look for.
+  if (textureLod(uLot, place, NEARBY).r == 0.0) return 0.0;
   float found = 0.0;
   for (int i = 0; i < 12; i++) {
     float turn = float(i) * 0.5236;
-    found = max(found, texture(uLot, place + vec2(cos(turn), sin(turn)) * 2.0 * uView.zw).r);
+    vec2 beside = vec2(cos(turn), sin(turn)) * 2.0 * uView.zw / vec2(uLotCrop.y, 1.0);
+    found = max(found, textureGrad(uLot, place + beside, across, down).r);
   }
   return found;
 }
@@ -111,8 +120,9 @@ void main() {
   float light = openAt(along, lit);
   // Once the owner is named, everything else makes room for the lot.
   vec3 now = mix(photo, mix(vec3(grayOf(photo)), photo, 0.5) * 0.74, light * uDim);
-  float lot = texture(uLot, place).r;
-  now = mix(now, vec3(1.0), outlineAt(place) * (1.0 - lot));
+  vec2 lotPlace = inCrop(place, uLotCrop);
+  float lot = texture(uLot, lotPlace).r;
+  now = mix(now, vec3(1.0), outlineAt(lotPlace) * (1.0 - lot));
   now = mix(now, mix(COBALT, YELLOW, light) * (0.86 + 0.2 * grayOf(photo)), lot * 0.94);
   now *= 1.0 - words * 0.62;
 

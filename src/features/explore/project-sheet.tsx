@@ -75,7 +75,7 @@ function Sheet({ id, label, onClose, children }: Props) {
       animate={{ transform: here, opacity: 1 }}
       exit={{ transform: away, opacity: still ? 0 : 1, transition: { duration: 0.3, ease: easeGlide } }}
       transition={{ duration: 0.5, ease: easeGlide }}
-      className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20"
+      className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20 [view-transition-name:card]"
     >
       {sheet}
     </motion.div>

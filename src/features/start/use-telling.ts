@@ -12,6 +12,8 @@ type Options = {
   /** Those of the city someone picked. Another list starts from its beginning. */
   stories: Story[];
   cloak: RefObject<Cloak | null>;
+  /** Changes with every new cloak, which knows nothing of the story yet. */
+  losses: number;
   still: boolean;
   /** Set once someone is on the way to the map. */
   over: boolean;
@@ -20,8 +22,8 @@ type Options = {
 };
 
 /** Tells the stories one after the other, until someone pauses them. Without movement, only the first one shows, with everything there is to it. */
-export function useTelling({ stories, cloak, still, over, onReady }: Options) {
-  const [told, setTold] = useState({ stories, index: 0 });
+export function useTelling({ stories, cloak, losses, still, over, onReady }: Options) {
+  const [told, setTold] = useState({ stories, losses, index: 0 });
   const [beat, setBeat] = useState<Beat>("none");
   /** The server cannot know who prefers no movement, so there is nothing to pause until the first story is there. */
   const [started, setStarted] = useState(false);
@@ -34,8 +36,8 @@ export function useTelling({ stories, cloak, still, over, onReady }: Options) {
   const left = useRef(0);
   const story = told.stories[told.index];
 
-  if (told.stories !== stories) {
-    setTold({ stories, index: 0 });
+  if (told.stories !== stories || told.losses !== losses) {
+    setTold({ stories, losses, index: told.stories === stories ? told.index : 0 });
     setBeat("none");
   }
 
@@ -59,7 +61,7 @@ export function useTelling({ stories, cloak, still, over, onReady }: Options) {
     return () => {
       gone = true;
     };
-  }, [cloak, story, still, onReady]);
+  }, [cloak, losses, story, still, onReady]);
 
   const nextIndex = (stories.indexOf(story) + 1) % stories.length;
 
@@ -80,7 +82,7 @@ export function useTelling({ stories, cloak, still, over, onReady }: Options) {
       if (beat === "coming" && story.owner) setBeat("behind");
       else if (playing) {
         setBeat("none");
-        setTold({ stories, index: nextIndex });
+        setTold({ stories, losses, index: nextIndex });
       }
     };
     const since = performance.now();
@@ -90,7 +92,7 @@ export function useTelling({ stories, cloak, still, over, onReady }: Options) {
       // After a pause it goes on with what is left.
       left.current = Math.max(0, left.current - (performance.now() - since));
     };
-  }, [beat, stories, story, nextIndex, over, playing, frozen]);
+  }, [beat, stories, losses, story, nextIndex, over, playing, frozen]);
 
   useEffect(() => {
     if (beat === "behind") cloak.current?.light();

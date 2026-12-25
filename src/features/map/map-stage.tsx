@@ -36,6 +36,8 @@ function createMap(maplibre: MapLibre, container: HTMLElement) {
     maxPitch: 0,
     dragRotate: false,
     pitchWithRotate: false,
+    // Three pixels per point take more than twice the work of two, and look the same on a map.
+    pixelRatio: devicePixelRatio > 2 ? 2 : undefined,
     // Fine for private use. A public site has to credit OpenStreetMap, OpenMapTiles and OpenFreeMap.
     attributionControl: false,
   });

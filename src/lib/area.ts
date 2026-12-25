@@ -1,5 +1,6 @@
 import type { LatLon } from "@/cities/types";
 import type { Bounds } from "./geo";
+import { fromMercator, toMercator } from "./mercator";
 
 /** Enough for any shape a finger can draw, and still short enough for a web address. */
 const MOST_CORNERS = 40;
@@ -25,6 +26,20 @@ export function boundsOf(corners: LatLon[]): Bounds {
   const lats = corners.map(({ lat }) => lat);
   const lons = corners.map(({ lon }) => lon);
   return { south: Math.min(...lats), west: Math.min(...lons), north: Math.max(...lats), east: Math.max(...lons) };
+}
+
+/**
+ * A rectangle a little larger than what the corners span, on a grid that fits
+ * its size. A map that moves only a bit then stays inside the same one.
+ */
+export function roundOut(corners: LatLon[]): LatLon[] {
+  const { south, west, north, east } = boundsOf(corners);
+  const [from, to] = [toMercator({ lat: north, lon: west }), toMercator({ lat: south, lon: east })];
+  // Between an eighth and a quarter of the width.
+  const step = 2 ** Math.floor(Math.log2((to.x - from.x) / 4));
+  const [left, top] = [from.x, from.y].map((at) => Math.floor(at / step) * step);
+  const [right, bottom] = [to.x, to.y].map((at) => Math.ceil(at / step) * step);
+  return [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => fromMercator({ x, y }));
 }
 
 /** How far a point is from the straight line between two others. */

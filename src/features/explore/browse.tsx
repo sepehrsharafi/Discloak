@@ -19,7 +19,7 @@ import { Miss } from "@/features/map/miss";
 import { Pin } from "@/features/map/pin";
 import { ProjectMarks } from "@/features/map/project-marks";
 import { OPENING_TIME } from "@/features/start/cloak";
-import { writeArea } from "@/lib/area";
+import { boundsOf, readArea, roundOut, writeArea } from "@/lib/area";
 import { contains } from "@/lib/geo";
 import { useWideScreen } from "@/lib/use-media";
 import { type Remote, useRemote } from "@/lib/use-remote";
@@ -56,7 +56,7 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
 
   useCityInView(city, arrival, onDrawn, onArrive);
   const area = useVisibleArea(city, arrival);
-  const found = useLatest(useRemote<Found>(area && `/api/${city.id}/area?corners=${area}`), city);
+  const found = useLatest(useProjectsIn(city, area), city);
 
   const projects = useMemo(() => (area && found.status === "ready" ? found.data.projects : []), [area, found]);
   const shown = useMemo(() => {
@@ -227,6 +227,28 @@ function useVisibleArea(city: City, arrival: Arrival) {
   );
 }
 
+const isTooMuch = ({ total = 0, projects }: Found) => total > projects.length;
+
+/**
+ * The projects in the part of the map that shows. Asks for a little more than
+ * that, so a small move of the map has its answer already.
+ */
+function useProjectsIn(city: City, area: string | null): Remote<Found> {
+  const corners = useMemo(() => readArea(area), [area]);
+  const around = useRemote<Found>(corners && `/api/${city.id}/area?corners=${writeArea(roundOut(corners))}`);
+  // What shows may still be few enough, when what lies around it is not.
+  const isCrowded = around.status === "ready" && isTooMuch(around.data);
+  const exact = useRemote<Found>(isCrowded ? `/api/${city.id}/area?corners=${area}` : null);
+  const answer = isCrowded ? exact : around;
+  const data = answer.status === "ready" ? answer.data : null;
+  const inside = useMemo(() => {
+    if (!data || !corners || isTooMuch(data)) return data;
+    const bounds = boundsOf(corners);
+    return { syncedAt: data.syncedAt, projects: data.projects.filter((project) => contains(bounds, project)) };
+  }, [data, corners]);
+  return inside ? { status: "ready", data: inside } : answer;
+}
+
 /** Keeps the last answer up while the next one loads, so the panel never blinks while someone moves the map. */
 function useLatest(found: Remote<Found>, city: City): Remote<Found> {
   const [latest, setLatest] = useState<{ city: City; found: Remote<Found> } | null>(null);
@@ -283,10 +305,9 @@ function Overview({ city, tooFar, found, projects, shown, kind, onKind, highligh
   }
   if (found.status !== "ready") return <PanelLoading label="Loading what's changing" />;
 
-  const { total = 0 } = found.data;
-  if (total > found.data.projects.length) {
+  if (isTooMuch(found.data)) {
     return (
-      <Notice title={`${total.toLocaleString("en-US")} projects in this area.`} action={closer}>
+      <Notice title={`${found.data.total!.toLocaleString("en-US")} projects in this area.`} action={closer}>
         That is too many to show at once.
       </Notice>
     );

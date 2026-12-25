@@ -1,10 +1,11 @@
 "use client";
 
+import { memo } from "react";
 import type { City, ListedProject, ProjectKind } from "@/cities/types";
 import { DataNote } from "@/components/data-note";
 import { Notice } from "@/components/notice";
 import { PanelLoading } from "@/features/explore/panel-loading";
-import { type Distance, distances, type ViewState } from "@/features/explore/view-state";
+import { type Distance, distances } from "@/features/explore/view-state";
 import type { Remote } from "@/lib/use-remote";
 import { DistanceControl } from "./distance-control";
 import { KindFilter } from "./kind-filter";
@@ -22,7 +23,10 @@ type Props = {
   isBusyHere: boolean;
   /** The part of it that is listed and on the map. */
   shown: ListedProject[];
-  view: ViewState;
+  distance: Distance;
+  /** The drawn area, if there is one. */
+  area?: string;
+  kind?: ProjectKind;
   cameFrom?: string;
   highlighted: string | null;
   onHighlight: (id: string | null) => void;
@@ -32,11 +36,10 @@ type Props = {
   onDraw: () => void;
 };
 
-export function Changes({
-  city, found, within, isBusyHere, shown, view, cameFrom, highlighted, onHighlight, onOpen, onDistance, onKind, onDraw,
+/** On a phone it stays underneath whatever someone opens, where it should not cost anything. */
+export const Changes = memo(function Changes({
+  city, found, within, isBusyHere, shown, distance, area, kind, cameFrom, highlighted, onHighlight, onOpen, onDistance, onKind, onDraw,
 }: Props) {
-  const { distance, area } = view;
-
   if (found.status === "failed") {
     return (
       <Notice title="The project list did not load." action={{ label: "Try again", onClick: found.retry }}>
@@ -83,7 +86,7 @@ export function Changes({
       <KindFilter
         projects={within}
         // A kind that is missing at this distance shows everything instead of nothing.
-        value={within.some(({ kind }) => kind === view.kind) ? view.kind : undefined}
+        value={within.some((project) => project.kind === kind) ? kind : undefined}
         onChange={onKind}
       />
       {!area && <DistanceControl value={distance} onChange={onDistance} />}
@@ -97,4 +100,4 @@ export function Changes({
       <DataNote city={city} syncedAt={found.data.syncedAt} />
     </div>
   );
-}
+});

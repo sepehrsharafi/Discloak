@@ -19,8 +19,10 @@ const DAYBREAK = 0.5;
 const PAST_STAYS = { first: 900, later: 150 };
 /** After this share of the opening the site is in view, and the story can begin. */
 const IN_VIEW = 0.5;
-/** Fine enough for a sharp outline of the lot, in pixels. */
+/** Fine enough for a sharp outline of the lot. How many pixels the whole photo would be wide. */
 const LOT_WIDTH = 2560;
+/** The next photos wait this long for everything to rest, a moment at a time, in milliseconds. */
+const REST = { moment: 100, longest: 1500 };
 /** How long the cloak takes to open for good, in seconds. */
 export const OPENING_TIME = 1.1;
 
@@ -31,6 +33,8 @@ export type CloakOptions = {
   still: boolean;
   /** Called with where the site is on the screen, whenever that changes. */
   onPlace: (site: Point) => void;
+  /** Called when the browser took the graphics card away and now gives it back. Everything is gone then, and needs a new cloak. */
+  onLost: () => void;
 };
 export type Cloak = {
   /** Keeps the city calm behind the white words, and the site clear of them. */
@@ -79,11 +83,14 @@ function createTexture(gl: WebGL2RenderingContext) {
   return texture;
 }
 
-function fill(gl: WebGL2RenderingContext, texture: WebGLTexture, image: ImageBitmap | OffscreenCanvas) {
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+function textureOf(gl: WebGL2RenderingContext, image: ImageBitmap | OffscreenCanvas, isPhoto = true) {
+  const texture = createTexture(gl);
+  // The lot is only there or not, which takes a quarter of the memory.
+  if (isPhoto) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, image);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return texture;
 }
 
 async function loadPhoto(url: string) {
@@ -92,15 +99,19 @@ async function loadPhoto(url: string) {
   return createImageBitmap(await response.blob());
 }
 
-function drawLot(rings: number[][][]) {
+/** Which share of the width of a photo there is, and where it starts. */
+type Crop = [start: number, share: number];
+const cropOf = (story: Story): Crop => (photosOf(story).tall ? [TALL_START, TALL_SHARE] : [0, 1]);
+
+function drawLot(rings: number[][][], [start, share]: Crop) {
   const [width, height] = [LOT_WIDTH, LOT_WIDTH / PHOTO_SHAPE];
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = new OffscreenCanvas(Math.round(width * share), height);
   const paper = canvas.getContext("2d")!;
   paper.fillRect(0, 0, width, height);
   paper.fillStyle = "#fff";
   paper.beginPath();
   for (const ring of rings) {
-    ring.forEach(([x, y]) => paper.lineTo(x * width, y * height));
+    ring.forEach(([x, y]) => paper.lineTo(((x - start) / share) * canvas.width, y * height));
     paper.closePath();
   }
   paper.fill("evenodd");
@@ -108,25 +119,33 @@ function drawLot(rings: number[][][]) {
 }
 
 /** Returns null where WebGL 2 is missing. The page then keeps its plain color. */
-export function createCloak(container: HTMLElement, { colors, still, onPlace }: CloakOptions): Cloak | null {
+export function createCloak(container: HTMLElement, { colors, still, onPlace, onLost }: CloakOptions): Cloak | null {
   const canvas = document.createElement("canvas");
   canvas.className = "size-full";
   container.append(canvas);
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: false });
   if (!gl) return null;
+  const listening = new AbortController();
+  // Without this, the browser would never give it back.
+  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal: listening.signal });
+  canvas.addEventListener("webglcontextrestored", onLost, { signal: listening.signal });
 
   const program = createProgram(gl);
   gl.useProgram(program);
   gl.bindVertexArray(gl.createVertexArray());
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [then, now, lot] = [createTexture(gl), createTexture(gl), createTexture(gl)];
+  const uniforms = new Map<string, WebGLUniformLocation | null>();
+  function uniform(name: string) {
+    if (!uniforms.has(name)) uniforms.set(name, gl!.getUniformLocation(program, name));
+    return uniforms.get(name)!;
+  }
+  const textures = { then: createTexture(gl), now: createTexture(gl), lot: createTexture(gl) };
 
   let size = { width: 1, height: 1, ratio: 1 };
   let words = { nameBottom: 0, headlineTop: 0, headlineRight: 0 };
   /** Everything that moves. Nothing is drawn while all of it rests. */
   const state = { ready: 0, opening: 0, light: 0, dim: 1, gone: 0, clock: 0 };
-  /** Which share of the width the photos have, and where it starts. The old one changes first. */
-  const crops = { then: [0, 1], now: [0, 1] };
+  /** The old photo changes first. */
+  const crops: Record<"then" | "now", Crop> = { then: [0, 1], now: [0, 1] };
   let origin: Point = { x: 0, y: 0 };
   let frame = 0;
   let destroyed = false;
@@ -141,7 +160,8 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
       ease,
       onUpdate: (value) => {
         state[what] = value;
-        redraw();
+        // The clock only counts, and nobody sees it.
+        if (what !== "clock") redraw();
       },
     });
     running.set(what, animation);
@@ -184,7 +204,7 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
     if (destroyed) return;
     const across = isAcross();
     gl!.viewport(0, 0, canvas.width, canvas.height);
-    [then, now, lot].forEach((texture, unit) => {
+    [textures.then, textures.now, textures.lot].forEach((texture, unit) => {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
       gl!.bindTexture(gl!.TEXTURE_2D, texture);
     });
@@ -196,6 +216,7 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
     gl!.uniform4f(uniform("uView"), ...view());
     gl!.uniform2f(uniform("uThenCrop"), crops.then[0], crops.then[1]);
     gl!.uniform2f(uniform("uNowCrop"), crops.now[0], crops.now[1]);
+    gl!.uniform2f(uniform("uLotCrop"), crops.now[0], crops.now[1]);
     gl!.uniform3f(uniform("uShade"), ...colors.shade);
     gl!.uniform3f(uniform("uTint"), ...colors.tint);
     gl!.uniform1f(uniform("uWords"), across ? words.headlineRight : size.height - words.headlineTop);
@@ -235,12 +256,39 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
   let closing = false;
   /** Counts the stories, so a slow photo never replaces a newer one. */
   let shown = 0;
-  /** The photos of the next story, on their way. */
-  let ahead = new Map<string, Promise<ImageBitmap>>();
-  function take(url: string) {
-    const photo = ahead.get(url) ?? loadPhoto(url);
-    ahead.delete(url);
-    return photo;
+  type Loading = Promise<WebGLTexture>;
+  /** What the next story needs, on its way. */
+  let ahead = new Map<string, Loading>();
+
+  /** Handing a photo to the graphics card takes long enough to be seen while something moves. */
+  async function rest() {
+    const isMoving = () => [...running.keys()].some((what) => what !== "clock");
+    for (let waited = 0; isMoving() && waited < REST.longest; waited += REST.moment) {
+      await new Promise((resolve) => setTimeout(resolve, REST.moment));
+    }
+  }
+  async function loadTexture(url: string, whenAtRest = false) {
+    const photo = await loadPhoto(url);
+    if (whenAtRest) await rest();
+    const texture = textureOf(gl!, photo);
+    photo.close();
+    return texture;
+  }
+  async function lotTexture(story: Story, whenAtRest = false) {
+    if (whenAtRest) await rest();
+    return textureOf(gl!, drawLot(story.lot, cropOf(story)), false);
+  }
+  function take(name: string, load: () => Loading) {
+    const texture = ahead.get(name) ?? load();
+    ahead.delete(name);
+    return texture;
+  }
+  const lotOf = (story: Story) => `${story.photos} ${cropOf(story)}`;
+  const discard = (texture: Loading) => void texture.then((unused) => gl.deleteTexture(unused), () => {});
+
+  function replace(which: keyof typeof textures, texture: WebGLTexture) {
+    gl!.deleteTexture(textures[which]);
+    textures[which] = texture;
   }
   /** Waits like everything else moves, so a pause stops this too. */
   function wait(milliseconds: number) {
@@ -260,25 +308,27 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
       const turn = ++shown;
       const outdated = () => destroyed || closing || turn !== shown;
       const photos = photosOf(story);
-      const crop = photos.tall ? [TALL_START, TALL_SHARE] : [0, 1];
+      const crop = cropOf(story);
       if (state.light > 0) move("dim", 0, DAYBREAK, "easeOut");
-      const today = take(photos.now);
-      // Whoever waits for it below hears about it. Until then, it is not lost.
-      today.catch(() => {});
-      const past = await take(photos.then);
-      if (outdated()) return;
+      const [today, site] = [take(photos.now, () => loadTexture(photos.now)), take(lotOf(story), () => lotTexture(story))];
+      // Whoever waits for them below hears about it. Until then, they are not lost.
+      for (const texture of [today, site]) texture.catch(() => {});
+      const leave = () => [today, site].forEach(discard);
+      const past = await take(photos.then, () => loadTexture(photos.then));
+      if (outdated()) {
+        gl.deleteTexture(past);
+        return leave();
+      }
       // Nobody sees the slats while they are open, so they can change.
-      fill(gl, then, past);
+      replace("then", past);
       crops.then = crop;
-      past.close();
       if (state.ready < 1) move("ready", 1, 0.8, "easeOut");
       if (state.opening > 0) await move("opening", 0, CLOSING, [0.5, 0, 0.3, 1]);
-      const [image] = await Promise.all([today, wait(turn === 1 ? PAST_STAYS.first : PAST_STAYS.later)]);
-      if (outdated()) return;
-      fill(gl, now, image);
+      const [photo, lot] = await Promise.all([today, site, wait(turn === 1 ? PAST_STAYS.first : PAST_STAYS.later)]);
+      if (outdated()) return leave();
+      replace("now", photo);
+      replace("lot", lot);
       crops.now = crop;
-      fill(gl, lot, drawLot(story.lot));
-      image.close();
       running.get("light")?.stop();
       running.get("dim")?.stop();
       state.light = 0;
@@ -297,9 +347,13 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
     prepare(story) {
       const { then: past, now: today } = photosOf(story);
       // Whatever was meant to come next before does not any more.
-      ahead = new Map([past, today].map((url) => [url, ahead.get(url) ?? loadPhoto(url)]));
-      // Whoever takes a photo hears about it. Until then, it is not lost.
-      ahead.forEach((photo) => photo.catch(() => {}));
+      const wanted = new Map([past, today].map((url) => [url, () => loadTexture(url, true)] as const));
+      wanted.set(lotOf(story), () => lotTexture(story, true));
+      const before = ahead;
+      ahead = new Map([...wanted].map(([name, load]) => [name, before.get(name) ?? load()]));
+      before.forEach((texture, name) => !ahead.has(name) && discard(texture));
+      // Whoever takes one hears about it. Until then, it is not lost.
+      ahead.forEach((texture) => texture.catch(() => {}));
     },
     light() {
       move("light", 1, LIGHTING, [0.2, 0.5, 0.2, 1]);
@@ -318,6 +372,7 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace }: 
     },
     destroy() {
       destroyed = true;
+      listening.abort();
       cancelAnimationFrame(frame);
       running.forEach((animation) => animation.stop());
       observer.disconnect();

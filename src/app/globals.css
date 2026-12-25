@@ -18,6 +18,17 @@
 
   --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* `snap` in lib/motion.ts, for what CSS moves by itself. It takes 0.45 seconds to come to rest. */
+  --ease-snap: linear(0, 0.1896, 0.4943, 0.7351, 0.8834, 0.9602, 0.9936, 1.0046, 1.0062, 1.0047, 1.0028, 1.0014, 1.0006, 1, 1);
+
+  --animate-pop: pop 0.45s var(--ease-snap) backwards;
+
+  @keyframes pop {
+    from {
+      scale: 0;
+    }
+  }
+
   --animate-build: build 1.2s var(--ease-glide) both;
 
   @keyframes build {
@@ -99,22 +110,30 @@
   --color-rise: var(--rise);
 }
 
-/* Registered, so the whole page can fade from day to night at once. */
-@property --ink { syntax: "<color>"; inherits: true; initial-value: #0c0d2b; }
-@property --quiet { syntax: "<color>"; inherits: true; initial-value: #575a7b; }
-@property --surface { syntax: "<color>"; inherits: true; initial-value: #fff; }
-@property --wash { syntax: "<color>"; inherits: true; initial-value: #f0f1fb; }
-@property --line { syntax: "<color>"; inherits: true; initial-value: #dfe1f2; }
-@property --rise { syntax: "<color>"; inherits: true; initial-value: #2a31ff; }
-
 /* Screens with room above each other, unlike a small phone or one on its side. */
 @custom-variant tall (@media (min-height: 700px));
 
 @layer base {
   :root {
-    transition-property: --ink, --quiet, --surface, --wash, --line, --rise;
-    transition-duration: 0.7s;
-    transition-timing-function: var(--ease-glide);
+    --ink: #0c0d2b;
+    --quiet: #575a7b;
+    --surface: #fff;
+    --wash: #f0f1fb;
+    --line: #dfe1f2;
+    --rise: #2a31ff;
+    /* From day to night only the panels fade, each by itself. The map does that on its own, and never stops moving. */
+    view-transition-name: none;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.7s;
+    animation-timing-function: var(--ease-glide);
   }
 
   :root[data-night] {
@@ -199,4 +218,10 @@
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--surface) 60%, transparent),
     0 12px 40px -12px rgb(12 13 43 / 0.28);
+
+  /* A phone would have to blur anew in every frame that the map moves. There is little to see through such small ones anyway. */
+  @media (width < 48rem) {
+    background: color-mix(in oklab, var(--surface) 90%, transparent);
+    backdrop-filter: none;
+  }
 }

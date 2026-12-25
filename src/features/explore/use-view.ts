@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { readView, type ViewState, viewHref } from "./view-state";
 
 /** Marks a step in the history that was opened from the one right before it. */
@@ -18,9 +18,15 @@ export function useView() {
   const params = useSearchParams();
   const view = useMemo(() => readView(new URLSearchParams(params)), [params]);
   const closing = useRef(false);
+  /** So that the two below never change, and what they are handed to does not have to be drawn again with every step. */
+  const latest = useRef(view);
+  useLayoutEffect(() => {
+    latest.current = view;
+  }, [view]);
 
   const update = useCallback(
     (changes: Partial<ViewState>) => {
+      const view = latest.current;
       if (!view) return;
       const next = { ...view, ...changes };
       const href = viewHref(next);
@@ -30,11 +36,12 @@ export function useView() {
       else if (depthOf(next) > depthOf(view)) window.history.pushState(mark(true), "", href);
       else window.history.replaceState(mark(isOnTop()), "", href);
     },
-    [view],
+    [],
   );
 
   /** Closes what was opened last, the same way the browser's back button does. */
   const close = useCallback(() => {
+    const view = latest.current;
     if (!view || closing.current) return;
     const without: Partial<ViewState> = isOpen(view)
       ? { project: undefined, owner: undefined, lights: undefined }
@@ -51,7 +58,7 @@ export function useView() {
       { once: true },
     );
     window.history.back();
-  }, [view, update]);
+  }, [update]);
 
   return { view, update, close };
 }

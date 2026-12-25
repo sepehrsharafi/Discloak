@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { type MotionValue, useMotionValueEvent } from "motion/react";
+import { useRef, useState } from "react";
 import type { LinkedBuilding, LinkedBuildings } from "@/cities/types";
 import { button } from "@/components/button";
 import { RollingNumber } from "@/components/rolling-number";
@@ -17,7 +18,7 @@ const LONGEST_LIST = 200;
 
 type Props = {
   linked: Remote<LinkedBuildings | null>;
-  lights: { on: boolean; progress: number };
+  lights: { on: boolean; progress: MotionValue<number> };
   onLights: (on: boolean) => void;
   onPoint: (building: LinkedBuilding | null) => void;
   onGo: (building: LinkedBuilding) => void;
@@ -49,12 +50,11 @@ export function LinkedSection({ linked, lights, onLights, onPoint, onGo }: Props
   const { buildings, reason, sourceUrl } = linked.data;
   const sameOffice = reason === "same_office";
   const one = buildings.length === 1;
-  const lit = lights.on ? Math.round(lights.progress * buildings.length) : buildings.length;
   return (
     <Section title={TITLE}>
       <p className="text-lead font-medium">
         <span className={lights.on ? "text-yellow" : undefined}>
-          <RollingNumber value={lit} />
+          <LitCount lights={lights} total={buildings.length} />
         </span>{" "}
         other {one ? "building shares" : "buildings share"} this owner&apos;s{" "}
         {sameOffice ? "office address" : "name"}.
@@ -70,6 +70,22 @@ export function LinkedSection({ linked, lights, onLights, onPoint, onGo }: Props
       </p>
     </Section>
   );
+}
+
+/** Milliseconds. The digits take longer than this to roll, so nobody sees that they get a new goal only now and then. */
+const NEXT_COUNT = 150;
+
+/** Counts along while the lights come on. */
+function LitCount({ lights, total }: Pick<Props, "lights"> & { total: number }) {
+  const [lit, setLit] = useState(() => Math.round(lights.progress.get() * total));
+  const countedAt = useRef(0);
+  useMotionValueEvent(lights.progress, "change", (share) => {
+    const now = performance.now();
+    if (share > 0 && share < 1 && now - countedAt.current < NEXT_COUNT) return;
+    countedAt.current = now;
+    setLit(Math.round(share * total));
+  });
+  return <RollingNumber value={lights.on ? lit : total} />;
 }
 
 type ListProps = Pick<Props, "onPoint" | "onGo"> & { buildings: LinkedBuilding[] };

@@ -1,20 +1,11 @@
-import type { CustomLayerInterface, Map } from "maplibre-gl";
+import type { Map } from "maplibre-gl";
 import { animate } from "motion/react";
 import type { LatLon } from "@/cities/types";
 import { boundsAround } from "@/lib/geo";
 import type { Look } from "./outline";
+import { addOverlay, createProgram, WHOLE_SCREEN } from "./overlay";
 
-/** Photos are laid right below this layer. See `aerial-photos.tsx`. */
-const LAYER = "spot-veil";
-const BELOW = "house-number";
 const LINE_WIDTH = 2.5;
-
-/** One triangle that covers the whole screen. */
-const VERTEX = `#version 300 es
-void main() {
-  vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
-}`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -36,38 +27,23 @@ type Strengths = [veil: number, line: number, white: number];
 
 const strengths: Record<Look, Strengths> = { map: [0.13, 1, 0], photo: [0, 1, 1], none: [0, 0, 0] };
 
-function createProgram(gl: WebGL2RenderingContext) {
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-    const shader = gl.createShader(type)!;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(program);
+function createTools(gl: WebGL2RenderingContext) {
+  const program = createProgram(gl, WHOLE_SCREEN, FRAGMENT);
   const at = (name: string) => gl.getUniformLocation(program, name);
   return { program, center: at("u_center"), radius: at("u_radius"), line: at("u_line"), look: at("u_look") };
 }
 
-/**
- * The circle around an address, with a veil over everything outside it. The
- * graphics card draws it together with the map, so the two never drift apart.
- * As map data it would go through a worker each time it changes, and arrive a
- * few frames late.
- */
+/** The circle around an address, with a veil over everything outside it. */
 export class Circle {
   private shape: { center: LatLon; radius: number } | null = null;
   private look: Strengths = [...strengths.none];
   private fading?: ReturnType<typeof animate>;
-  private drawing?: ReturnType<typeof createProgram>;
+  private repaint: () => void;
 
   constructor(private map: Map) {
-    this.add();
-    // When the browser takes the graphics card away, the map comes back without this layer.
-    map.on("webglcontextlost", () => {
-      this.drawing = undefined;
-      map.once("style.load", () => this.add());
+    this.repaint = addOverlay(map, {
+      // Photos are laid right below this layer. See `aerial-photos.tsx`.
+      id: "spot-veil", below: "house-number", create: createTools, draw: (gl, tools, pixels) => this.render(gl, tools, pixels),
     });
   }
 
@@ -92,42 +68,19 @@ export class Circle {
     });
   }
 
-  private repaint() {
-    // The map itself may be gone by now.
-    if (this.map.style) this.map.triggerRepaint();
-  }
-
-  private add() {
-    const layer: CustomLayerInterface = {
-      id: LAYER,
-      type: "custom",
-      onAdd: (_, gl) => {
-        this.drawing = createProgram(gl);
-      },
-      onRemove: (_, gl) => {
-        if (this.drawing) gl.deleteProgram(this.drawing.program);
-        this.drawing = undefined;
-      },
-      render: (gl) => this.render(gl),
-    };
-    if (this.map.getLayer(LAYER)) this.map.removeLayer(LAYER);
-    this.map.addLayer(layer, BELOW);
-  }
-
-  private render(gl: WebGL2RenderingContext) {
-    const { shape, drawing, map, look } = this;
-    if (!shape || !drawing || (look[0] === 0 && look[1] === 0)) return;
+  private render(gl: WebGL2RenderingContext, tools: ReturnType<typeof createTools>, pixels: number) {
+    const { shape, map, look } = this;
+    if (!shape || (look[0] === 0 && look[1] === 0)) return;
     const { lat, lon } = shape.center;
     const center = map.project([lon, lat]);
     const edge = map.project([boundsAround(shape.center, shape.radius).east, lat]);
-    const pixels = gl.drawingBufferWidth / map.getContainer().clientWidth;
 
-    gl.useProgram(drawing.program);
+    gl.useProgram(tools.program);
     // The graphics card counts from the bottom up.
-    gl.uniform2f(drawing.center, center.x * pixels, gl.drawingBufferHeight - center.y * pixels);
-    gl.uniform1f(drawing.radius, (edge.x - center.x) * pixels);
-    gl.uniform1f(drawing.line, LINE_WIDTH * pixels);
-    gl.uniform3f(drawing.look, ...look);
+    gl.uniform2f(tools.center, center.x * pixels, gl.drawingBufferHeight - center.y * pixels);
+    gl.uniform1f(tools.radius, (edge.x - center.x) * pixels);
+    gl.uniform1f(tools.line, LINE_WIDTH * pixels);
+    gl.uniform3f(tools.look, ...look);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
