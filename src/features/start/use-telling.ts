@@ -7,6 +7,8 @@ export type Beat = "none" | "coming" | "behind";
 
 /** How long each part stays, in milliseconds. The first is quickly read, and the second leaves time for both. */
 const STAYS = { coming: 1700, behind: 4400 };
+/** By then everything about a story has come to rest, in milliseconds. */
+const AT_REST = 1200;
 
 type Options = {
   /** Those of the city someone picked. Another list starts from its beginning. */
@@ -17,7 +19,7 @@ type Options = {
   still: boolean;
   /** Set once someone is on the way to the map. */
   over: boolean;
-  /** Called once the first story is there, or will not come. */
+  /** Called once the first story is there and nothing of it moves, or when it will not come. */
   onReady: () => void;
 };
 
@@ -56,12 +58,18 @@ export function useTelling({ stories, cloak, losses, still, over, onReady }: Opt
         setBeat("coming");
       })
       // The page works without its stories.
-      .catch(() => {})
-      .finally(() => !gone && onReady());
+      .catch(() => !gone && onReady());
     return () => {
       gone = true;
     };
   }, [cloak, losses, story, still, onReady]);
+
+  // Whatever is heavy starts only now, or the first card would stutter in.
+  useEffect(() => {
+    if (beat !== (story.owner ? "behind" : "coming")) return;
+    const timer = setTimeout(onReady, AT_REST);
+    return () => clearTimeout(timer);
+  }, [beat, story, onReady]);
 
   const nextIndex = (stories.indexOf(story) + 1) % stories.length;
 

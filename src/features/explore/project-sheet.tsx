@@ -58,7 +58,7 @@ function Sheet({ id, label, onClose, children }: Props) {
         onClose();
       }}
       style={{ y }}
-      className="flex max-h-[62dvh] flex-col rounded-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
+      className="flex max-h-[62dvh] flex-col will-change-transform rounded-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
     >
       <div aria-hidden onPointerDown={(event) => controls.start(event)} className={gripStrip}>
         <GripBar />

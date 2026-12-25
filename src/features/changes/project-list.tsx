@@ -48,7 +48,12 @@ const ProjectRow = memo(function ProjectRow({ project, highlighted, startsHere, 
 
   return (
     // A long list costs nothing where nobody sees it. The browser needs a guess at how high those rows are.
-    <li className="[contain-intrinsic-size:auto_5.625rem] [content-visibility:auto]" onPointerEnter={() => onHighlight(id)} onPointerLeave={() => onHighlight(null)}>
+    <li
+      className="[contain-intrinsic-size:auto_5.625rem] [content-visibility:auto]"
+      // A finger on a row is usually about to scroll, and points at nothing. A tap still does.
+      onPointerEnter={(event) => event.pointerType !== "touch" && onHighlight(id)}
+      onPointerLeave={(event) => event.pointerType !== "touch" && onHighlight(null)}
+    >
       <button
         ref={row}
         type="button"

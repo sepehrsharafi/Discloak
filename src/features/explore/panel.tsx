@@ -2,13 +2,13 @@
 
 import { clsx } from "clsx";
 import { animate, AnimatePresence, motion, useDragControls, useIsPresent, useMotionValue, useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { glide } from "@/lib/motion";
 import { useWideScreen } from "@/lib/use-media";
 import type { Arrival } from "./journey";
 import { GripBar, gripStrip, useSheetGrip } from "./sheet-grip";
 
-export type SheetStop = "peek" | "half" | "full";
+type SheetStop = "peek" | "half" | "full";
 
 /** Keeps the search field in sight, even when the sheet is all the way up. */
 const TOP_BAR = 76;
@@ -40,18 +40,24 @@ type Props = {
   children: ReactNode;
   /** Whatever someone opened. It takes the place of the content on a wide screen. A phone shows it in a `ProjectSheet`. */
   details?: { id: string; content: ReactNode } | null;
-  stop: SheetStop;
-  onStop: (stop: SheetStop) => void;
+  /** Goes up each time the sheet should close by itself, to make the map the one thing to see. */
+  closings?: number;
   /** Whether the sheet makes room for something else. */
   away: boolean;
 };
 
 /** A card beside the map, or on a phone a sheet that slides up over it. */
-export function Panel({ header, details, children, ...sheet }: Props) {
+export function Panel({ header, details, children, arrival, closings = 0, away }: Props) {
   const section = useRef<HTMLElement>(null);
   const wide = useWideScreen();
+  // It knows by itself how far it is up, so nothing around it has to be drawn again when it moves.
+  const [stop, setStop] = useState<SheetStop>("peek");
+  const [closed, setClosed] = useState(closings);
+  if (closed !== closings) {
+    setClosed(closings);
+    setStop("peek");
+  }
 
-  const { arrival } = sheet;
   const takesFocus = arrival !== null;
 
   useEffect(() => {
@@ -59,7 +65,7 @@ export function Panel({ header, details, children, ...sheet }: Props) {
   }, [takesFocus]);
 
   if (wide) return <Side section={section} arrival={arrival} header={header} details={details}>{children}</Side>;
-  return <Sheet section={section} {...sheet}>{children}</Sheet>;
+  return <Sheet section={section} arrival={arrival} away={away} stop={stop} onStop={setStop}>{children}</Sheet>;
 }
 
 /** The search field on a phone, on top of the map. */
@@ -80,6 +86,9 @@ type Section = {
   section: RefObject<HTMLElement | null>;
   children: ReactNode;
 } & Pick<Props, "arrival">;
+
+/** The last line fades out, to show that there is more. It lies on top, because a mask would be worked out anew with every step of the scrolling. */
+const FadeOut = () => <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-1 h-7 bg-linear-to-t from-surface to-transparent" />;
 
 const page = "scroll-quiet absolute inset-0 px-6 pt-2 pb-8";
 
@@ -113,6 +122,7 @@ function Side({ section, arrival, header, details, children }: Section & Pick<Pr
         <AnimatePresence initial={false}>
           {details && <DetailsPage key={details.id}>{details.content}</DetailsPage>}
         </AnimatePresence>
+        <FadeOut />
       </div>
     </motion.section>
   );
@@ -142,7 +152,7 @@ const stops: SheetStop[] = ["peek", "half", "full"];
 const FAR_ENOUGH = 24;
 const FAST_ENOUGH = 250;
 
-function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pick<Props, "stop" | "onStop" | "away">) {
+function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pick<Props, "away"> & { stop: SheetStop; onStop: (stop: SheetStop) => void }) {
   const heights = sheetHeights(useScreenHeight());
   const controls = useDragControls();
   const dragged = useRef(false);
@@ -199,7 +209,8 @@ function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pic
         event.stopPropagation();
       }}
       style={{ y, height: heights.full }}
-      className="pointer-events-auto flex flex-col rounded-t-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
+      // On a layer of its own, or it would be drawn anew in every frame it moves.
+      className="pointer-events-auto flex flex-col will-change-transform rounded-t-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
     >
       <button
         type="button"
@@ -219,6 +230,7 @@ function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pic
       >
         {children}
       </div>
+      <FadeOut />
     </motion.section>
   );
 

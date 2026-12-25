@@ -29,6 +29,23 @@
     }
   }
 
+  /* The card on the start screen, and the line it stands on. */
+  --animate-settle: settle 0.6s var(--ease-glide) backwards;
+
+  @keyframes settle {
+    from {
+      transform: translateY(0.75rem);
+    }
+  }
+
+  --animate-grow: grow 0.5s var(--ease-glide) backwards;
+
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+
   --animate-build: build 1.2s var(--ease-glide) both;
 
   @keyframes build {
@@ -181,15 +198,11 @@
   letter-spacing: -0.035em;
 }
 
-/*
- * Scrolls without a scrollbar, which would push the content out of line. The
- * last line fades out instead, to show that there is more.
- */
+/* Scrolls without a scrollbar, which would push the content out of line. */
 @utility scroll-quiet {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  mask-image: linear-gradient(to top, transparent, #000 1.75rem);
 }
 
 /*

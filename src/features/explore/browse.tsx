@@ -29,7 +29,7 @@ import type { ScreenProps } from "./explorer";
 import { type Arrival, NEIGHBORHOOD, startOf } from "./journey";
 import { Logo } from "./logo";
 import { MapControls } from "./map-controls";
-import { Panel, type SheetStop, TopBar } from "./panel";
+import { Panel, TopBar } from "./panel";
 import { PanelLoading } from "./panel-loading";
 import { useClickedSpot } from "./use-clicked-spot";
 import { useMapPadding } from "./use-map-padding";
@@ -46,7 +46,6 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
   const wide = useWideScreen();
   const padding = useMapPadding();
   const mapFailed = useMapFailed();
-  const [stop, setStop] = useState<SheetStop>("peek");
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [kind, setKind] = useState<ProjectKind>();
   const [satellite, setSatellite] = useState(false);
@@ -118,8 +117,6 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
       <Panel
         arrival={arrival}
         away={slider}
-        stop={stop}
-        onStop={setStop}
         header={
           <>
             <div className="mb-3 flex items-center justify-between">

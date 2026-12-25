@@ -18,21 +18,16 @@ export function StoryLabel({ story, behind, at, onOpen }: Props) {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <motion.span
+      {/* Both come in with plain CSS, which stays smooth while the page is still busy with its first load. */}
+      <span
         aria-hidden
-        className="absolute bottom-0 left-0 h-3 w-px origin-bottom bg-white tall:h-14 md:tall:h-20"
-        initial={{ scaleY: 0 }}
-        animate={{ scaleY: 1 }}
-        transition={{ duration: 0.5, ease: easeGlide }}
+        className="absolute bottom-0 left-0 h-3 w-px origin-bottom bg-white motion-safe:animate-grow tall:h-14 md:tall:h-20"
       />
-      <motion.button
+      <button
         type="button"
         aria-label={`${floors} floors are coming to ${place.label}, ${place.district}.${owner ? ` Behind it: ${owner}.` : ""} Show it on the map`}
         onClick={onOpen}
-        initial={{ y: 12 }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.6, ease: easeGlide }}
-        className="group absolute bottom-3 left-0 w-66 -translate-x-1/2 rounded-2xl bg-surface px-4 py-3 text-left text-ink shadow-2xl shadow-midnight/40 tall:bottom-14 md:tall:bottom-20"
+        className="group absolute motion-safe:animate-settle bottom-3 left-0 w-66 -translate-x-1/2 rounded-2xl bg-surface px-4 py-3 text-left text-ink shadow-2xl shadow-midnight/40 tall:bottom-14 md:tall:bottom-20"
       >
         <span className="flex items-center justify-between">
           <span className="font-display text-title">{floors} floors</span>
@@ -53,7 +48,7 @@ export function StoryLabel({ story, behind, at, onOpen }: Props) {
             <span className="mt-0.5 block font-semibold">{owner}</span>
           </span>
         </motion.span>
-      </motion.button>
+      </button>
     </motion.div>
   );
 }

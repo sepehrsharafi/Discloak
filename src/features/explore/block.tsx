@@ -38,7 +38,7 @@ import type { ScreenProps } from "./explorer";
 import { Logo } from "./logo";
 import { MapControls } from "./map-controls";
 import { PanelLoading } from "./panel-loading";
-import { Panel, type SheetStop, TopBar, useScreenHeight } from "./panel";
+import { Panel, TopBar, useScreenHeight } from "./panel";
 import { ProjectSheet, SHEET_SHARE } from "./project-sheet";
 import { useClickedSpot } from "./use-clicked-spot";
 import { useMapPadding } from "./use-map-padding";
@@ -60,7 +60,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const years = city.photoYears;
   const [landedAt, setLandedAt] = useState<LatLon | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
-  const [stop, setStop] = useState<SheetStop>("peek");
+  const [closings, setClosings] = useState(0);
   const [cameFrom, setCameFrom] = useState<string>();
   const [drawing, setDrawing] = useState(false);
   /** How many of the linked buildings are lit so far, from 0 to 1. It changes all the time, so only the counter follows it. */
@@ -301,7 +301,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
           onTap={() => {
             closeDetails();
             // Whoever taps the map wants the map, not the list it came from.
-            setStop("peek");
+            setClosings(closings + 1);
           }}
         />
       )}
@@ -334,7 +334,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
             setDrawing(false);
             setCameFrom(undefined);
             setHighlighted(null);
-            setStop("peek");
+            setClosings(closings + 1);
             update({ ...freshView, area: writeArea(drawn) });
           }}
           onCancel={() => setDrawing(false)}
@@ -351,8 +351,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
       <Panel
         away={sheetAway}
         arrival={arrival}
-        stop={stop}
-        onStop={setStop}
+        closings={closings}
         details={details && { id: opened?.id ?? place.label, content: details }}
         header={
           <>
