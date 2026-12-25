@@ -7,7 +7,7 @@ export const sanFrancisco: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 37.7793, lon: -122.4148 },
   bounds: { south: 37.7, west: -122.52, north: 37.835, east: -122.35 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [29, 55] },
     { upTo: 19, months: [28, 47] },

@@ -7,7 +7,7 @@ export const milwaukee: City = {
   timeZone: "America/Chicago",
   center: { lat: 43.0389, lon: -87.9065 },
   bounds: { south: 42.92, west: -88.075, north: 43.195, east: -87.86 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [],
   dataCredit: { label: "City of Milwaukee Open Data", href: "https://data.milwaukee.gov" },
   addressCredit: "Addresses: Milwaukee County",

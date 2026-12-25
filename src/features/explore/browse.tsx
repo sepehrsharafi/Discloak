@@ -10,7 +10,6 @@ import { YouDot } from "@/components/you-dot";
 import type { Found } from "@/features/changes/changes";
 import { KindFilter } from "@/features/changes/kind-filter";
 import { ProjectList } from "@/features/changes/project-list";
-import { Summary } from "@/features/changes/summary";
 import { AerialPhotos } from "@/features/map/aerial-photos";
 import { BuildingPicker } from "@/features/map/building-picker";
 import { centeredOn, closeIn, prepare, settle, visibleCorners } from "@/features/map/camera";
@@ -89,7 +88,6 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
   );
   const search = (
     <AddressSearch
-      key={city.id}
       city={city}
       floating={!wide}
       mark={<YouDot />}
@@ -302,10 +300,7 @@ function Overview({ city, tooFar, found, projects, shown, kind, onKind, highligh
   }
   return (
     <>
-      <div className="space-y-1.5">
-        <Summary projects={projects} />
-        <p className="text-quiet">Move the map to look around, or click a building to see what is going on next to it.</p>
-      </div>
+      <p className="text-quiet">Move the map to look around, or click a building to see what is going on next to it.</p>
       <div className="space-y-2">
         <KindFilter
           projects={projects}

@@ -44,9 +44,7 @@ const ProjectRow = memo(function ProjectRow({ project, highlighted, startsHere, 
     if (!startsHere) return;
     row.current?.scrollIntoView({ block: "nearest" });
     row.current?.focus({ preventScroll: true });
-    // Only when the list comes back, not each time something else opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [startsHere]);
 
   return (
     <li onPointerEnter={() => onHighlight(id)} onPointerLeave={() => onHighlight(null)}>

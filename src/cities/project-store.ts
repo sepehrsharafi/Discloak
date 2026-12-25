@@ -4,7 +4,7 @@ import { boundsOf } from "@/lib/area";
 import { boundsAround, distanceBetween } from "@/lib/geo";
 import { areaKey } from "./project-index";
 import { getCitySource } from "./server";
-import type { LatLon, ListedProject, NearbyProject, Project, StoredProject } from "./types";
+import type { LatLon, ListedProject, NearbyProject, Place, Project, StoredProject } from "./types";
 
 /** One public page: a new building. */
 export type ProjectPage = { slug: string; main: Project };
@@ -38,6 +38,16 @@ export async function nearbyProjects(city: string, center: LatLon, radius: numbe
     }))
     .filter((project) => project.distance <= radius)
     .sort((a, b) => a.distance - b.distance);
+}
+
+/** The addresses of all projects with this house number, for the search. The first number of a row like "200-202" counts too. */
+export async function projectPlaces(city: string, houseNumber: string): Promise<Place[]> {
+  const rows = await query<Pick<StoredProject, "address" | "district" | "lat" | "lon"> & { lot_id: string | null }>(
+    `select data->>'address' as address, data->>'district' as district, lat, lon, lot_id from projects
+     where city = $1 and not finished and split_part(data->>'address', ' ', 1) ~* $2`,
+    [city, `^${houseNumber.replace(/[^\dA-Z-]/gi, "")}(-\\d+[a-z]?)?,?$`],
+  );
+  return rows.map(({ address, lot_id, ...spot }) => ({ label: address, ...spot, ...(lot_id && { lotId: lot_id }) }));
 }
 
 /** More than this is too much to read, and too many marks for a map. */

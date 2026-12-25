@@ -7,7 +7,7 @@ export const chicago: City = {
   timeZone: "America/Chicago",
   center: { lat: 41.8837, lon: -87.6325 },
   bounds: { south: 41.64, west: -87.95, north: 42.03, east: -87.52 },
-  supports: { workWindows: false, owners: true, lobbying: true },
+  supports: { owners: true, lobbying: true },
   photoYears: [],
   dataCredit: { label: "City of Chicago Data Portal", href: "https://data.cityofchicago.org" },
   addressCredit: "Addresses and owners: Cook County Open Data",

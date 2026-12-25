@@ -10,7 +10,7 @@ export const raleigh: City = {
   timeZone: "America/New_York",
   center: { lat: 35.7796, lon: -78.6382 },
   bounds: { south: 35.7, west: -78.83, north: 35.98, east: -78.46 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     photos(1981, 18),
     photos(1988, 18),

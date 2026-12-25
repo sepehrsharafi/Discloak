@@ -10,7 +10,7 @@ export const lasVegas: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 36.1716, lon: -115.1391 },
   bounds: { south: 36.12, west: -115.43, north: 36.39, east: -115.06 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     photos(1990, "imagesOrtho90", 17),
     photos(1999, "imagesS99", 18),

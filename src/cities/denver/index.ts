@@ -7,7 +7,7 @@ export const denver: City = {
   timeZone: "America/Denver",
   center: { lat: 39.7392, lon: -104.9903 },
   bounds: { south: 39.61, west: -105.11, north: 39.92, east: -104.6 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [6, 14] },
     { upTo: 19, months: [17, 27] },

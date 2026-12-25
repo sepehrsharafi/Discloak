@@ -7,7 +7,7 @@ export const sanDiego: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 32.7174, lon: -117.1611 },
   bounds: { south: 32.53, west: -117.29, north: 33.12, east: -116.9 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [],
   dataCredit: { label: "City of San Diego Open Data", href: "https://data.sandiego.gov" },
   addressCredit: "Addresses: SanGIS",

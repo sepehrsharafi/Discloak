@@ -23,7 +23,7 @@ export const washington: City = {
   timeZone: "America/New_York",
   center: { lat: 38.9012, lon: -77.0317 },
   bounds: { south: 38.79, west: -77.12, north: 38.996, east: -76.909 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   photoYears: [drawn(1927), drawn(1995), drawn(2002), tiled(2010), tiled(2013), tiled(2017), tiled(2021), tiled(2025)],
   photoCredit: "Photos: DC GIS, CC BY 4.0",
   dataCredit: { label: "Open Data DC, CC BY 4.0", href: "https://opendata.dc.gov" },

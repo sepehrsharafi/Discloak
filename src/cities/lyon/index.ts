@@ -9,7 +9,7 @@ export const lyon: City = {
   timeZone: "Europe/Paris",
   center: { lat: 45.7579, lon: 4.8353 },
   bounds: { south: 45.707, west: 4.771, north: 45.809, east: 4.9 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [17, 34] },
     { upTo: 19, months: [27, 49] },

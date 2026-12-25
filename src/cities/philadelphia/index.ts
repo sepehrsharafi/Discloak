@@ -15,7 +15,7 @@ export const philadelphia: City = {
   timeZone: "America/New_York",
   center: { lat: 39.9526, lon: -75.1635 },
   bounds: { south: 39.865, west: -75.285, north: 40.14, east: -74.955 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [13, 31] },
     { upTo: 19, months: [15, 31] },

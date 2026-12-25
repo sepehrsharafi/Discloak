@@ -1,19 +1,21 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { defaultCity } from "@/cities";
 import type { City, LatLon, Place } from "@/cities/types";
 import { Icon } from "@/components/icon";
-import { YouDot } from "@/components/you-dot";
-import { AddressSearch } from "@/features/explore/address-search";
-import { CityPicker } from "@/features/explore/city-picker";
 import { site } from "@/site.config";
 import { type Cloak, type CloakColors, createCloak } from "./cloak";
 import type { Point } from "./guide";
+import { hasStories, storiesOf } from "./stories";
+import { SearchBar } from "./search-bar";
+import { StoryLabel } from "./story-label";
+import { useTelling } from "./use-telling";
 
 const colors: CloakColors = { shade: [0.07, 0.06, 0.62], tint: [0.3, 0.38, 1] };
 
-const headline = ["See what's coming", "to your street, and", "who's behind it."];
+const headline = ["See what’s coming", "to your street, and", "who’s behind it."];
 
 type Props = {
   city: City;
@@ -22,8 +24,8 @@ type Props = {
   onSettled: () => void;
   /** Called with an address someone is about to choose, so the map can get ready for it. */
   onAim: (place: LatLon | null) => void;
-  /** Receives where on the screen it starts, and the address. Without one, someone only wants to see the map. */
-  onLeave: (from: Point, place?: Place) => void;
+  /** Receives where on the screen it starts, and the address. Without one, someone only wants to see the map. The address can be in another city than the one someone picked. */
+  onLeave: (from: Point, place?: Place, elsewhere?: City) => void;
   /** Whether someone is on the way to the map. The words are gone then, and only the city is left. */
   leaving: boolean;
   /** Where the cloak opens, once the map behind it is ready. */
@@ -33,24 +35,28 @@ type Props = {
 
 export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensAt, onOpened }: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLDivElement>(null);
+  const name = useRef<HTMLParagraphElement>(null);
+  const words = useRef<HTMLHeadingElement>(null);
   const cloak = useRef<Cloak>(null);
+  /** Where on the screen the building site of the story is. */
+  const [place, setPlace] = useState<Point>({ x: 0, y: 0 });
   const still = useReducedMotion() ?? false;
 
   useEffect(() => {
-    const created = createCloak(stage.current!, colors, still);
+    const created = createCloak(stage.current!, { colors, still, onPlace: setPlace });
     cloak.current = created;
-    let left = false;
-    (created?.loaded ?? Promise.resolve()).then(() => !left && onSettled());
-    const wipe = (event: PointerEvent) => created?.wipeTo({ x: event.clientX, y: event.clientY });
-    window.addEventListener("pointermove", wipe);
+    const measured = new ResizeObserver(() =>
+      created?.setWords(name.current!.getBoundingClientRect(), words.current!.getBoundingClientRect()),
+    );
+    [stage.current!, words.current!].forEach((element) => measured.observe(element));
     return () => {
-      left = true;
-      window.removeEventListener("pointermove", wipe);
+      measured.disconnect();
       created?.destroy();
       cloak.current = null;
     };
-  }, [still, onSettled]);
+  }, [still]);
+
+  const { story, beat, started, playing, setPlaying } = useTelling({ stories: storiesOf(city.id), cloak, still, over: leaving, onReady: onSettled });
 
   useEffect(() => {
     if (leaving) cloak.current?.close();
@@ -62,29 +68,24 @@ export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensA
     opening.then(onOpened);
   }, [opensAt, onOpened]);
 
-  const choose = (place: Place) => onLeave(middleOf(field.current!.querySelector("label > span")!), place);
-
   return (
     <div className={opensAt ? "pointer-events-none fixed inset-0" : "fixed inset-0 overflow-hidden bg-cloak"}>
       <div ref={stage} aria-hidden className="absolute inset-0" />
 
-      <motion.main
-        inert={leaving}
-        animate={{ opacity: leaving ? 0 : 1 }}
-        transition={{ duration: 0.35 }}
-        className="relative flex h-full flex-col p-6 text-white md:p-10 lg:p-14"
-      >
-        <p className="font-display text-title">{site.name}</p>
+      <motion.main inert={leaving} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.35 }} className="h-full">
+        <div className="relative flex h-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white md:p-10 [@media(max-height:340px)]:overflow-y-auto">
+          <p ref={name} className="w-fit pt-1.5 font-display text-title max-md:px-2">
+            {site.name}
+          </p>
 
-        <div className="my-auto max-w-5xl">
-          <h1 className="font-display text-hero">
+          <h1 ref={words} className="mt-auto w-fit font-accent text-hero max-md:px-2">
             <span className="sr-only">{site.tagline}</span>
             {headline.map((line, index) => (
               // Plain CSS, so the words are there before any JavaScript is.
               <span
                 key={line}
                 aria-hidden
-                className="block whitespace-nowrap [font-stretch:118%] motion-safe:animate-widen"
+                className="block whitespace-nowrap motion-safe:animate-line"
                 style={{ animationDelay: `${0.15 + index * 0.12}s` }}
               >
                 {line}
@@ -92,64 +93,33 @@ export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensA
             ))}
           </h1>
 
-          <div className="mt-8 flex max-w-3xl flex-col gap-3 text-ink md:mt-12 md:flex-row motion-safe:animate-rise [animation-delay:0.6s]">
-            <CityPicker
-              value={city}
-              onChange={onCity}
-              className="h-12 w-fit bg-surface px-5 shadow-2xl shadow-midnight/30 md:h-18 md:px-7 md:text-lead md:font-medium"
-            />
-            <div ref={field} className="flex-1">
-              <AddressSearch key={city.id} city={city} large mark={<YouDot />} onChoose={choose} />
-            </div>
+          <div className="relative z-10 mt-5 max-w-2xl motion-safe:animate-rise [animation-delay:0.6s] md:mt-8">
+            <SearchBar city={city} onCity={onCity} onAim={onAim} onLeave={onLeave} />
           </div>
-
-          <Examples places={city.examples} onAim={onAim} onChoose={choose} />
-          <button
-            type="button"
-            onPointerEnter={() => onAim(null)}
-            onFocus={() => onAim(null)}
-            onClick={(event) => onLeave(middleOf(event.currentTarget))}
-            className="mt-6 inline-flex h-12 items-center gap-2.5 rounded-full bg-white/15 pr-5 pl-4 font-semibold inset-ring inset-ring-white/40 backdrop-blur-md transition-colors hover:bg-white/25"
-          >
-            <Icon name="map" />
-            Open the map of {city.name}
-          </button>
         </div>
 
-        <p className="text-white">
-          The blue city is New York in 1924. Move across it to uncover today.
-        </p>
-      </motion.main>
-    </div>
-  );
-}
-
-function middleOf(element: Element): Point {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x: x + width / 2, y: y + height / 2 };
-}
-
-type ExamplesProps = { places: Place[]; onAim: (place: Place) => void; onChoose: (place: Place) => void };
-
-function Examples({ places, onAim, onChoose }: ExamplesProps) {
-  return (
-    <p className="mt-5 text-white">
-      Or try{" "}
-      {places.map((place, index) => (
-        <span key={place.label}>
-          {index > 0 && (index === places.length - 1 ? " or " : ", ")}
+        <AnimatePresence>
+          {beat !== "none" && (
+            <StoryLabel
+              key={story.place.label}
+              story={story}
+              behind={beat === "behind"}
+              at={place}
+              onOpen={() => onLeave(place, story.place, hasStories(city.id) ? city : defaultCity)}
+            />
+          )}
+        </AnimatePresence>
+        {started && (
           <button
             type="button"
-            aria-label={`${place.label}, ${place.district}`}
-            onPointerEnter={() => onAim(place)}
-            onFocus={() => onAim(place)}
-            onClick={() => onChoose(place)}
-            className="font-medium underline decoration-white/50 decoration-2 underline-offset-4 transition-colors hover:decoration-white"
+            aria-label={playing ? "Pause the stories" : "Play the stories"}
+            onClick={() => setPlaying(!playing)}
+            className="absolute top-4 right-4 flex size-11 items-center justify-center rounded-full bg-midnight/55 text-white backdrop-blur-md transition-colors hover:bg-midnight motion-safe:animate-appear md:top-8 md:right-10"
           >
-            {place.label}
+            <Icon name={playing ? "pause" : "play"} className="size-4" />
           </button>
-        </span>
-      ))}
-    </p>
+        )}
+      </motion.main>
+    </div>
   );
 }

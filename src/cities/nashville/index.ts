@@ -7,7 +7,7 @@ export const nashville: City = {
   timeZone: "America/Chicago",
   center: { lat: 36.1627, lon: -86.7816 },
   bounds: { south: 35.96, west: -87.06, north: 36.41, east: -86.51 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [],
   dataCredit: { label: "Nashville Open Data", href: "https://data.nashville.gov" },
   addressCredit: "Addresses: State of Tennessee",

@@ -13,7 +13,7 @@ export const minneapolis: City = {
   timeZone: "America/Chicago",
   center: { lat: 44.9778, lon: -93.265 },
   bounds: { south: 44.89, west: -93.33, north: 45.052, east: -93.19 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [9, 29] },
     { upTo: 19, months: [17, 36] },

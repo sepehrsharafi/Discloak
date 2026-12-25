@@ -5,16 +5,16 @@ import { animate, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { LatLon, Place } from "@/cities/types";
 import { YouDot } from "@/components/you-dot";
-import { circleRing, distanceBetween, isNextDoor } from "@/lib/geo";
+import { distanceBetween, isNextDoor } from "@/lib/geo";
 import { easeGlide } from "@/lib/motion";
 import type { Arrival } from "@/features/explore/journey";
 import { OPENING_TIME } from "@/features/start/cloak";
-import { aroundCircle, cameraFor, closeIn, type Padding, prepare, settle } from "./camera";
+import { aroundCircle, cameraFor, closeIn, middleOf, type Padding, prepare, settle } from "./camera";
+import { circleOn } from "./circle-layer";
 import { useMap } from "./map-context";
-import { addOutline, drawOutline, type Look, styleOutline } from "./outline";
+import type { Look } from "./outline";
 import { Pin } from "./pin";
 
-const SPOT = "spot";
 const MOST_ATTEMPTS = 3;
 
 /** Around the corner takes a moment, another continent a little longer. */
@@ -59,6 +59,46 @@ function fly(map: Map, { lat, lon }: LatLon, camera: CenterZoomBearing, onLand: 
   return { unsubscribe: finish };
 }
 
+/**
+ * Moves the map within the neighborhood, and calls `draw` for the same share of
+ * the way in the same frame. With a clock of its own, whatever that draws would
+ * swell and shrink against the map.
+ */
+function moveTogether(map: Map, { lat, lon }: LatLon, camera: CenterZoomBearing, padding: Padding, still: boolean, draw: (share: number) => void) {
+  const [now, goal] = [map.project([lon, lat]), middleOf(padding)];
+  const inPlace = Math.hypot(now.x - goal.x, now.y - goal.y) < 2;
+  let latest = 0;
+  let movedAt = performance.now();
+  let stopped = false;
+  const drawAt = (time: number) => {
+    if (stopped) return;
+    latest = Math.max(latest, time);
+    draw(settle.easing(latest));
+  };
+  map.easeTo({
+    // Zooming around the dot keeps it perfectly still. Moving the middle of the map would let it sway.
+    ...(inPlace ? { zoom: camera.zoom, around: [lon, lat] } : camera),
+    duration: still ? 0 : settle.duration,
+    easing(time) {
+      movedAt = performance.now();
+      drawAt(time);
+      return settle.easing(time);
+    },
+  });
+  // Someone who grabs the map stops it halfway. What is drawn still has to get there.
+  const rest = animate(0, 1, {
+    duration: still ? 0 : settle.duration / 1000,
+    ease: "linear",
+    onUpdate: (time) => (time === 1 || performance.now() - movedAt > 100) && drawAt(time),
+  });
+  return {
+    stop() {
+      stopped = true;
+      rest.stop();
+    },
+  };
+}
+
 type Props = {
   place: Place;
   distance: number;
@@ -89,41 +129,55 @@ export function Spot({ place, distance, padding, landed, arrival, searching, loo
 
   useEffect(() => {
     if (!map) return;
-    addOutline(map, SPOT);
-    let opening: ReturnType<typeof animate> | undefined;
+    const circle = circleOn(map);
+    let opening: { stop: () => void } | undefined;
     let flight: Subscription | undefined;
 
     const camera = cameraFor(map, aroundCircle({ lat, lon }, distance), padding);
     if (!camera) return;
     const before = landing.current && isNextDoor(landing.current.at, { lat, lon }) ? landing.current : null;
 
-    const uncover = (fromRadius: number, from: LatLon = { lat, lon }) => {
-      const draw = (share: number) => {
-        const at = { lat: from.lat + (lat - from.lat) * share, lon: from.lon + (lon - from.lon) * share };
-        radius.current = fromRadius + (distance - fromRadius) * share;
-        landing.current = { map, at };
-        setCenter(at);
-        drawOutline(map, SPOT, circleRing(at, Math.max(radius.current, 1)));
-      };
-      draw(0);
+    const show = (at: LatLon, reach: number) => {
+      radius.current = reach;
+      landing.current = { map, at };
+      circle.draw(at, reach);
+    };
+    const uncover = () => {
+      show({ lat, lon }, 0);
+      setCenter({ lat, lon });
       onArrive();
-      opening = animate(0, 1, { duration: still ? 0 : 0.6, ease: easeGlide, onUpdate: draw });
+      opening = animate(0, distance, {
+        duration: still ? 0 : 0.6,
+        ease: easeGlide,
+        onUpdate: (reach) => show({ lat, lon }, reach),
+      });
+    };
+    const slideOver = (from: LatLon) => {
+      const fromRadius = Math.max(radius.current, 1);
+      const moves = from.lat !== lat || from.lon !== lon;
+      onArrive();
+      opening = moveTogether(map, { lat, lon }, camera, padding, still, (share) => {
+        const at = { lat: from.lat + (lat - from.lat) * share, lon: from.lon + (lon - from.lon) * share };
+        // Zooming multiplies, so the radius does too. On the screen the circle then keeps its size.
+        show(at, fromRadius * (distance / fromRadius) ** share);
+        if (moves) setCenter(at);
+      });
     };
 
     if (arrival === "hidden") {
-      drawOutline(map, SPOT, null);
+      circle.draw(null);
       flight = prepare(map, camera, { lat, lon }, onDrawn);
     } else if (arrival === "opening") {
-      flight = closeIn(map, camera, { lat, lon }, still ? 0 : OPENING_TIME, () => uncover(0));
+      flight = closeIn(map, camera, { lat, lon }, still ? 0 : OPENING_TIME, uncover);
     } else if (before?.map === map) {
-      map.easeTo({ ...camera, ...settle });
-      uncover(radius.current, before.at);
+      slideOver(before.at);
     } else if (before) {
       map.jumpTo(camera);
-      uncover(distance);
+      show({ lat, lon }, distance);
+      onArrive();
     } else {
-      drawOutline(map, SPOT, null);
-      flight = fly(map, { lat, lon }, camera, () => uncover(0));
+      circle.draw(null);
+      flight = fly(map, { lat, lon }, camera, uncover);
     }
 
     return () => {
@@ -137,12 +191,12 @@ export function Spot({ place, distance, padding, landed, arrival, searching, loo
     if (!map) return;
     return () => {
       // The map itself may be gone by now, together with this screen.
-      if (map.style) drawOutline(map, SPOT, null);
+      if (map.style) circleOn(map).draw(null);
     };
   }, [map]);
 
   useEffect(() => {
-    if (map) styleOutline(map, SPOT, look);
+    if (map) circleOn(map).fadeTo(look);
   }, [map, look]);
 
   if (arrival) return null;

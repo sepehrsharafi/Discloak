@@ -1,5 +1,6 @@
+import { findCity } from "@/cities";
 import { getCitySource } from "@/cities/server";
-import type { CitySource } from "@/cities/types";
+import type { City, CitySource } from "@/cities/types";
 
 const MAX_ADDRESS = 120;
 
@@ -8,15 +9,16 @@ export const problem = (status: number, error: string) => Response.json({ error 
 /** A GET handler that reads a query, asks the city, and answers with JSON. Not every city has every kind of record. */
 export function cityLookup<Query, Answer>(
   readQuery: (params: URLSearchParams) => Query | null,
-  ask: (source: CitySource, query: Query) => Promise<Answer> | undefined,
+  ask: (source: CitySource, query: Query, city: City) => Promise<Answer> | undefined,
 ) {
   return async (request: Request, { params }: { params: Promise<{ city: string }> }) => {
-    const source = getCitySource((await params).city);
-    if (!source) return problem(404, "Unknown city");
+    const { city: id } = await params;
+    const [city, source] = [findCity(id), getCitySource(id)];
+    if (!city || !source) return problem(404, "Unknown city");
     const query = readQuery(new URL(request.url).searchParams);
     if (query === null) return problem(400, "Missing or invalid parameters");
     try {
-      const answer = ask(source, query);
+      const answer = ask(source, query, city);
       return answer ? Response.json(await answer) : problem(404, "This city has no such records");
     } catch (error) {
       console.error(error);

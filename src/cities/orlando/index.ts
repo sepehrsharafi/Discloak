@@ -10,7 +10,7 @@ export const orlando: City = {
   timeZone: "America/New_York",
   center: { lat: 28.5384, lon: -81.3789 },
   bounds: { south: 28.34, west: -81.51, north: 28.62, east: -81.22 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     drawn(2004, `${FLORIDA}/MISC/DOQQ_2004/ImageServer`, 17),
     drawn(2008, `${FLORIDA}/FDOT_Yearly_Aerials/Aerial_Imagery_2008/ImageServer`, 18),

@@ -7,7 +7,6 @@ export const datasets = {
   zoningLots: "2iga-a6mk",
   /** Filings from before 2021, when the city changed systems. */
   olderFilings: "ic3t-wcy2",
-  workWindows: "g76y-dcqj",
   lots: "64uk-42ks",
   registrations: "tesw-yqqr",
   registrationContacts: "feu5-w2e2",

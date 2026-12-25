@@ -10,7 +10,7 @@ export const columbus: City = {
   timeZone: "America/New_York",
   center: { lat: 39.9612, lon: -82.9988 },
   bounds: { south: 39.8, west: -83.21, north: 40.16, east: -82.77 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [1995, 2000, 2004, 2009, 2013, 2017, 2021, 2023].map(photos),
   photoCredit: "Photos: City of Columbus, Franklin County Auditor",
   dataCredit: { label: "City of Columbus Open Data", href: "https://opendata.columbus.gov" },

@@ -7,7 +7,7 @@ export const sanAntonio: City = {
   timeZone: "America/Chicago",
   center: { lat: 29.4252, lon: -98.4946 },
   bounds: { south: 29.18, west: -98.81, north: 29.76, east: -98.22 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // The state's old photos take half a minute to appear.
   photoYears: [],
   dataCredit: { label: "Open Data SA, City of San Antonio", href: "https://data.sanantonio.gov" },

@@ -7,7 +7,7 @@ export const losAngeles: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 34.0489, lon: -118.2518 },
   bounds: { south: 33.7, west: -118.67, north: 34.34, east: -118.15 },
-  supports: { workWindows: false, owners: false, lobbying: true },
+  supports: { owners: false, lobbying: true },
   finishMonths: [
     { upTo: 2, months: [12, 24] },
     { upTo: 19, months: [18, 34] },

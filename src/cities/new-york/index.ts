@@ -16,7 +16,7 @@ export const newYork: City = {
   famousDistricts: true,
   center: { lat: 40.7033, lon: -73.9881 },
   bounds: { south: 40.49, west: -74.27, north: 40.92, east: -73.68 },
-  supports: { workWindows: true, owners: true, lobbying: true },
+  supports: { owners: true, lobbying: true },
   finishMonths: [
     { upTo: 2, months: [14, 39] },
     { upTo: 19, months: [22, 49] },

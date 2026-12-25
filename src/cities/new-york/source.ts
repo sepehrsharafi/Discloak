@@ -6,12 +6,9 @@ import { lotIdFromNumber } from "./lots";
 import { fetchOwner } from "./owners";
 import { fetchPlaceAt, fetchPlaces } from "./places";
 import { projectSourceUrl } from "./projects";
-import { fetchWorkWindows } from "./work-windows";
 
 // A failed call throws, and a cached function that throws stores nothing. So an
 // outage is never remembered as "no records found".
-
-const HOUR = 60 * 60;
 
 async function owner(lotId: string) {
   "use cache";
@@ -43,13 +40,6 @@ async function placeAt(point: LatLon) {
   return fetchPlaceAt(point);
 }
 
-async function workWindows(near: LatLon, radius: number) {
-  "use cache";
-  // Never older than an hour, or a permit issued today would be missing tonight.
-  cacheLife({ stale: 300, revalidate: HOUR / 2, expire: HOUR });
-  return fetchWorkWindows(near, radius);
-}
-
 export const newYorkSource: CitySource = {
   projectSourceUrl,
   searchPlaces,
@@ -57,5 +47,4 @@ export const newYorkSource: CitySource = {
   owner,
   linkedBuildings,
   lobbying,
-  workWindows,
 };

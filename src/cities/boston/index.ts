@@ -15,7 +15,7 @@ export const boston: City = {
   timeZone: "America/New_York",
   center: { lat: 42.3554, lon: -71.0603 },
   bounds: { south: 42.225, west: -71.195, north: 42.4, east: -70.98 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [11, 22] },
     { upTo: 19, months: [13, 25] },

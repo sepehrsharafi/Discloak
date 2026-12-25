@@ -10,7 +10,7 @@ export const buffalo: City = {
   timeZone: "America/New_York",
   center: { lat: 42.8864, lon: -78.8784 },
   bounds: { south: 42.825, west: -78.92, north: 42.967, east: -78.795 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [2002, 2005, 2008, 2011, 2014, 2017, 2021, 2024].map(photos),
   photoCredit: "Photos: NYS ITS Geospatial Services",
   dataCredit: { label: "Open Data Buffalo", href: "https://data.buffalony.gov" },

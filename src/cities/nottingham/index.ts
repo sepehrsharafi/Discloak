@@ -10,7 +10,7 @@ export const nottingham: City = {
   center: { lat: 52.9536, lon: -1.1505 },
   bounds,
   planningOnly: true,
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // No aerial photos of Nottingham are both openly licensed and served as map tiles.
   photoYears: [],
   dataCredit: {

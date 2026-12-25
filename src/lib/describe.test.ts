@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { stageOf } from "@/cities/new-york/projects";
 import type { Project } from "@/cities/types";
 import { splitArea } from "@/cities/new-york/areas";
-import { isNormalWorkTime } from "./clock";
 import { answerFor, finishRange, isRawRecord, stageLabel, yearsText } from "./describe";
 
 const tower: Project = {
@@ -68,12 +67,6 @@ it("sums up the years of a filing", () => {
 it("splits joined neighborhood names", () => {
   expect(splitArea("Downtown Brooklyn-DUMBO-Boerum Hill")).toEqual(["Downtown Brooklyn", "DUMBO", "Boerum Hill"]);
   expect(splitArea("Bedford-Stuyvesant (West)")).toEqual(["Bedford-Stuyvesant (West)"]);
-});
-
-it("knows when work needs special permission", () => {
-  expect(isNormalWorkTime("2026-12-24T07:00:00")).toBe(true);
-  expect(isNormalWorkTime("2026-12-24T18:00:00")).toBe(false);
-  expect(isNormalWorkTime("2026-12-26T12:00:00")).toBe(false);
 });
 
 it("does not take approved zoning for approved plans", () => {

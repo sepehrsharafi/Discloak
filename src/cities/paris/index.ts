@@ -8,7 +8,7 @@ export const paris: City = {
   timeZone: "Europe/Paris",
   center: { lat: 48.8566, lon: 2.3522 },
   bounds: { south: 48.815, west: 2.224, north: 48.903, east: 2.47 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   photoYears: parisPhotos,
   photoCredit,
   dataCredit: {

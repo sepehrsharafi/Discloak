@@ -7,7 +7,7 @@ export const dallas: City = {
   timeZone: "America/Chicago",
   center: { lat: 32.7767, lon: -96.797 },
   bounds: { south: 32.61, west: -97, north: 33.03, east: -96.46 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // The state's old photos take half a minute to appear.
   photoYears: [],
   dataCredit: { label: "City of Dallas Open Data", href: "https://www.dallasopendata.com" },

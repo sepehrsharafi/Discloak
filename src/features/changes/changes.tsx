@@ -9,8 +9,6 @@ import type { Remote } from "@/lib/use-remote";
 import { DistanceControl } from "./distance-control";
 import { KindFilter } from "./kind-filter";
 import { ProjectList } from "./project-list";
-import { Summary } from "./summary";
-import { WorkNow } from "./work-now";
 
 /** `total` is set for a drawn area, and higher than what is listed when that is too much to show. */
 export type Found = { syncedAt: string; projects: ListedProject[]; total?: number };
@@ -18,8 +16,10 @@ export type Found = { syncedAt: string; projects: ListedProject[]; total?: numbe
 type Props = {
   city: City;
   found: Remote<Found>;
-  /** Everything within the distance, or in the drawn area. */
+  /** Everything within the distance, or in the drawn area, except for the address itself. */
   within: ListedProject[];
+  /** Whether something is planned at the address itself. */
+  isBusyHere: boolean;
   /** The part of it that is listed and on the map. */
   shown: ListedProject[];
   view: ViewState;
@@ -33,9 +33,9 @@ type Props = {
 };
 
 export function Changes({
-  city, found, within, shown, view, cameFrom, highlighted, onHighlight, onOpen, onDistance, onKind, onDraw,
+  city, found, within, isBusyHere, shown, view, cameFrom, highlighted, onHighlight, onOpen, onDistance, onKind, onDraw,
 }: Props) {
-  const { distance, place, area } = view;
+  const { distance, area } = view;
 
   if (found.status === "failed") {
     return (
@@ -67,10 +67,10 @@ export function Changes({
     return (
       <div className="space-y-6">
         <Notice
-          title={`All quiet within ${distance} m.`}
+          title={isBusyHere ? `Nothing else within ${distance} m.` : `All quiet within ${distance} m.`}
           action={wider && { label: `Look within ${wider} m`, onClick: () => onDistance(wider) }}
         >
-          Nothing is being built, torn down or converted here right now.
+          {isBusyHere ? "This address is the only one with a project." : "Nothing is being built, torn down or converted here right now."}
         </Notice>
         <DistanceControl value={distance} onChange={onDistance} />
       </div>
@@ -78,25 +78,22 @@ export function Changes({
   }
 
   return (
-    <div className="space-y-5">
-      <Summary projects={within} distance={area ? undefined : distance} />
+    <div className="space-y-5 motion-safe:animate-arrive">
+      {/* The counts come first: they are the answer, and all a closed sheet has room for. */}
+      <KindFilter
+        projects={within}
+        // A kind that is missing at this distance shows everything instead of nothing.
+        value={within.some(({ kind }) => kind === view.kind) ? view.kind : undefined}
+        onChange={onKind}
+      />
       {!area && <DistanceControl value={distance} onChange={onDistance} />}
-      {!area && city.supports.workWindows && <WorkNow city={city} place={place} distance={distance} />}
-      <div className="space-y-2">
-        <KindFilter
-          projects={within}
-          // A kind that is missing at this distance shows everything instead of nothing.
-          value={within.some(({ kind }) => kind === view.kind) ? view.kind : undefined}
-          onChange={onKind}
-        />
-        <ProjectList
-          projects={shown}
-          highlighted={highlighted}
-          cameFrom={cameFrom}
-          onHighlight={onHighlight}
-          onOpen={onOpen}
-        />
-      </div>
+      <ProjectList
+        projects={shown}
+        highlighted={highlighted}
+        cameFrom={cameFrom}
+        onHighlight={onHighlight}
+        onOpen={onOpen}
+      />
       <DataNote city={city} syncedAt={found.data.syncedAt} />
     </div>
   );

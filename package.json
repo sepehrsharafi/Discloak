@@ -11,7 +11,8 @@
     "sync": "tsx scripts/sync.ts",
     "db:load": "tsx scripts/load.ts",
     "hero": "tsx scripts/hero.ts",
-    "photos": "tsx scripts/photos.ts"
+    "photos": "tsx scripts/photos.ts",
+    "streets": "tsx scripts/streets.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

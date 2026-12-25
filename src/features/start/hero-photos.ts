@@ -1,16 +1,18 @@
-/** Wide or very sharp screens get the bigger photos. Preloading asks the same question, so nothing loads twice. */
-const LARGE = "(min-width: 1500px), (min-width: 800px) and (min-resolution: 1.5dppx)";
+import { firstStories, type Story } from "./stories";
 
-const urlOf = (year: 1924 | 2024, large: boolean) => `/hero/${year}${large ? "" : "-small"}.avif`;
+/** The same question as `isAcross` in cloak.ts. Preloading asks it too, so nothing loads twice. */
+const WIDE = "(min-width: 700px) and (min-aspect-ratio: 11/10)";
 
-/** The old photo is the whole first screen. The one of today only shows where it is wiped. */
-export function heroPhotos() {
-  const large = matchMedia(LARGE).matches;
-  return { then: urlOf(1924, large), now: urlOf(2024, large) };
+const urlOf = ({ photos }: Story, time: "then" | "now", tall: boolean) => `${photos}-${time}${tall ? "-tall" : ""}.avif`;
+
+/** The same piece of the city long ago and today. */
+export function photosOf(story: Story) {
+  const tall = !matchMedia(WIDE).matches;
+  return { then: urlOf(story, "then", tall), now: urlOf(story, "now", tall), tall };
 }
 
 /** What the browser can start loading from the HTML, before any JavaScript is there. */
 export const heroPreloads = [
-  { href: urlOf(1924, true), media: LARGE },
-  { href: urlOf(1924, false), media: `not (${LARGE.split(", ").map((query) => `(${query})`).join(" or ")})` },
+  { href: urlOf(firstStories[0], "then", false), media: WIDE },
+  { href: urlOf(firstStories[0], "then", true), media: `not (${WIDE})` },
 ];

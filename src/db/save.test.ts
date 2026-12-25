@@ -2,12 +2,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findOwner, findLinkedBuildings } from "@/cities/france/owners";
 import { communes } from "@/cities/france/communes";
-import { allAreas, allPages, areaOf, countBuildings, findArea, findPage, latestSync, nearbyProjects, nearestPages, projectsInArea } from "@/cities/project-store";
+import { allAreas, allPages, areaOf, countBuildings, findArea, findPage, latestSync, nearbyProjects, nearestPages, projectPlaces, projectsInArea } from "@/cities/project-store";
 import { findLobbying } from "@/cities/toronto/lobbying";
 import type { StoredProject } from "@/cities/types";
 import { knownBuildingPhoto } from "@/photos/known-buildings";
 import { addressKey } from "@/photos/address-key";
-import { createTables, saveLobbying, saveOwners, savePhotos, saveProjects } from "./save";
+import { streetsOf } from "@/streets/street-store";
+import { findStreets } from "@/streets/street-index";
+import { createTables, saveLobbying, saveOwners, savePhotos, saveProjects, saveStreets } from "./save";
 
 const database = new PGlite();
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
@@ -42,6 +44,12 @@ describe("projects", () => {
     expect(near.find(({ id }) => id === "c")?.pageSlug).toBeUndefined();
     expect(await latestSync("seattle")).toBe("2026-12-25T10:00:00.000Z");
     await expect(latestSync("nowhere")).rejects.toThrow("not in the database");
+  });
+
+  it("finds the projects with a house number", async () => {
+    expect((await projectPlaces("seattle", "1")).map(({ label }) => label)).toEqual(["1 Pine Street", "1 Pine Street"]);
+    expect((await projectPlaces("seattle", "3"))[0]).toEqual({ label: "3 Pine Street", district: "Seattle", lat: 47.6, lon: -122.33, lotId: "7" });
+    expect(await projectPlaces("seattle", "5")).toEqual([]);
   });
 
   it("finds what is inside a drawn shape, the biggest first", async () => {
@@ -89,6 +97,15 @@ it("finds a photo by address, but not one in another part of town", async () => 
   await savePhotos("seattle", [{ lat: 47.6, lon: -122.33, keys: [addressKey("1 Pine Street")!], ...photo }]);
   expect(await knownBuildingPhoto("seattle", { address: "1 Pine Street", lat: 47.6, lon: -122.33 })).toEqual(photo);
   expect(await knownBuildingPhoto("seattle", { address: "1 Pine Street", lat: 47.7, lon: -122.33 })).toBeNull();
+});
+
+it("finds a street that was saved, and nothing for a city without a list", async () => {
+  await saveStreets("seattle", [["Old Street", "Seattle", 47.6, -122.3, 1]]);
+  await saveStreets("seattle", [["Pine Street", "Seattle", 47.6, -122.3, 4]]);
+  const index = await streetsOf("seattle");
+  expect(findStreets(index!, "pine")[0].street).toEqual({ name: "Pine Street", district: "Seattle", lat: 47.6, lon: -122.3, size: 4 });
+  expect(findStreets(index!, "old")).toEqual([]);
+  expect(await streetsOf("boston")).toBeNull();
 });
 
 it("tells named owners from private and unknown ones", async () => {

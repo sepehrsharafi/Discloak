@@ -7,7 +7,7 @@ export const fortWorth: City = {
   timeZone: "America/Chicago",
   center: { lat: 32.7532, lon: -97.3327 },
   bounds: { south: 32.55, west: -97.6, north: 33.05, east: -97.03 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // The state's old photos take half a minute to appear.
   photoYears: [],
   dataCredit: { label: "City of Fort Worth Open Data", href: "https://data.fortworthtexas.gov" },

@@ -7,7 +7,7 @@ export const calgary: City = {
   timeZone: "America/Edmonton",
   center: { lat: 51.0453, lon: -114.0581 },
   bounds: { south: 50.84, west: -114.32, north: 51.215, east: -113.855 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [6, 8] },
     { upTo: 19, months: [7, 14] },

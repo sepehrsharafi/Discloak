@@ -10,7 +10,7 @@ export const london: City = {
   center: { lat: 51.5074, lon: -0.1278 },
   bounds,
   planningOnly: true,
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // From 12,700 new buildings approved in 2010 to 2019 and finished since, counted from the approval.
   finishMonths: [
     { upTo: 2, months: [16, 39] },

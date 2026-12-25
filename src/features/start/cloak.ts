@@ -1,52 +1,61 @@
 import { animate } from "motion";
-import { cloakFragment, fullscreenVertex, trailFragment } from "./cloak-shaders";
-import { leadAway, type Point, walkTime } from "./guide";
-import { heroArea } from "./hero-area";
-import { heroPhotos } from "./hero-photos";
+import { cloakFragment, fullscreenVertex } from "./cloak-shaders";
+import type { Point } from "./guide";
+import { PHOTO, SITE_SPOT, TALL_SHARE, TALL_START } from "./hero-area";
+import { photosOf } from "./hero-photos";
+import type { Story } from "./stories";
 
-/** One world is this many CSS pixels wide at zoom 0, as in MapLibre. */
-const WORLD = 512;
-const TRAIL_SCALE = 1 / 6;
-/** How long a mouse has to rest before the opening goes for a walk, in milliseconds. */
-const IDLE_AFTER = 4000;
-/** How long the opening takes to grow to its full size, in seconds. */
-const GROW = 0.6;
-/** The very first one takes its time, because it is what brings in the photo of today. */
-const FIRST_GROW = 1.8;
-/** How much of an old opening closes per second, and how much once the start screen is on its way out. */
-const FADE = 0.3;
-const FAST_FADE = 1.8;
-
-const world = 2 ** heroArea.zoom;
-const area = {
-  x: heroArea.column / world,
-  y: heroArea.row / world,
-  width: heroArea.columns / world,
-  height: heroArea.rows / world,
-};
-
+/** The width of the photos divided by their height. */
+const PHOTO_SHAPE = PHOTO.width / PHOTO.height;
+/** How wide the photos are at least, in CSS pixels. Any smaller, and a building site would be hard to see. */
+const SMALLEST_PHOTO = 1700;
+/** How long the slats take to open, to close again and to light the lot, in seconds. */
+const OPENING = 2.1;
+const CLOSING = 0.9;
+const LIGHTING = 0.9;
+/** How long daylight takes to come back, in seconds. */
+const DAYBREAK = 0.5;
+/** How long the city of 1924 stays before it opens, in milliseconds. After the first time, a glimpse is enough. */
+const PAST_STAYS = { first: 900, later: 150 };
+/** After this share of the opening the site is in view, and the story can begin. */
+const IN_VIEW = 0.5;
+/** Fine enough for a sharp outline of the lot, in pixels. */
+const LOT_WIDTH = 2560;
 /** How long the cloak takes to open for good, in seconds. */
 export const OPENING_TIME = 1.1;
 
 export type CloakColors = { shade: [number, number, number]; tint: [number, number, number] };
+export type CloakOptions = {
+  colors: CloakColors;
+  /** Whether to leave out all movement. */
+  still: boolean;
+  /** Called with where the site is on the screen, whenever that changes. */
+  onPlace: (site: Point) => void;
+};
 export type Cloak = {
-  wipeTo(point: Point): void;
-  /** Settles once both photos are there, or will not come. */
-  loaded: Promise<void>;
-  /** Lets go of the mouse and closes the opening, so the city lies there in one calm color. */
+  /** Keeps the city calm behind the white words, and the site clear of them. */
+  setWords(name: DOMRect, headline: DOMRect): void;
+  /** Closes the slats, which show the place of a story in 1924, and opens them on today. Settles once the site is in view. */
+  show(story: Story): Promise<void>;
+  /** Lights the lot, for its owner, and dims everything around it. The next story brings the daylight back. */
+  light(): void;
+  /** Stops everything exactly where it is, until it goes on from there. */
+  pause(): void;
+  resume(): void;
+  /** Loads the photos of the story that comes next. */
+  prepare(story: Story): void;
+  /** Closes the slats, so the city lies there in one calm color. */
   close(): void;
   /** Opens for good, from a point outwards, and lets the page behind through. */
   open(from: Point): Promise<void>;
   destroy(): void;
 };
 
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
-
-function createProgram(gl: WebGL2RenderingContext, fragment: string) {
+function createProgram(gl: WebGL2RenderingContext) {
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, fullscreenVertex],
-    [gl.FRAGMENT_SHADER, fragment],
+    [gl.FRAGMENT_SHADER, cloakFragment],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
@@ -58,8 +67,7 @@ function createProgram(gl: WebGL2RenderingContext, fragment: string) {
     const [vertex, pixel] = gl.getAttachedShaders(program)!;
     throw new Error(`Cloak shader: ${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(pixel)}`);
   }
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  return { program, uniform };
+  return program;
 }
 
 function createTexture(gl: WebGL2RenderingContext) {
@@ -71,214 +79,247 @@ function createTexture(gl: WebGL2RenderingContext) {
   return texture;
 }
 
-async function loadPhoto(gl: WebGL2RenderingContext, texture: WebGLTexture, url: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  const image = await createImageBitmap(await response.blob());
+function fill(gl: WebGL2RenderingContext, texture: WebGLTexture, image: ImageBitmap | OffscreenCanvas) {
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  image.close();
+}
+
+async function loadPhoto(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return createImageBitmap(await response.blob());
+}
+
+function drawLot(rings: number[][][]) {
+  const [width, height] = [LOT_WIDTH, LOT_WIDTH / PHOTO_SHAPE];
+  const canvas = new OffscreenCanvas(width, height);
+  const paper = canvas.getContext("2d")!;
+  paper.fillRect(0, 0, width, height);
+  paper.fillStyle = "#fff";
+  paper.beginPath();
+  for (const ring of rings) {
+    ring.forEach(([x, y]) => paper.lineTo(x * width, y * height));
+    paper.closePath();
+  }
+  paper.fill("evenodd");
+  return canvas;
 }
 
 /** Returns null where WebGL 2 is missing. The page then keeps its plain color. */
-export function createCloak(container: HTMLElement, colors: CloakColors, still: boolean): Cloak | null {
+export function createCloak(container: HTMLElement, { colors, still, onPlace }: CloakOptions): Cloak | null {
   const canvas = document.createElement("canvas");
   canvas.className = "size-full";
   container.append(canvas);
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: false });
   if (!gl) return null;
 
-  const trail = createProgram(gl, trailFragment);
-  const cloak = createProgram(gl, cloakFragment);
-  const [then, now] = [createTexture(gl), createTexture(gl)];
-  let trails = [createTexture(gl), createTexture(gl)];
-  const buffer = gl.createFramebuffer();
+  const program = createProgram(gl);
+  gl.useProgram(program);
   gl.bindVertexArray(gl.createVertexArray());
+  const uniform = (name: string) => gl.getUniformLocation(program, name);
+  const [then, now, lot] = [createTexture(gl), createTexture(gl), createTexture(gl)];
 
-  let size = { width: 0, height: 0, ratio: 0 };
-  let brush: { from: Point; to: Point } | null = null;
-  let lastTouched = -Infinity;
-  /** Set while the opening moves on its own: since when, and where the mouse left it. */
-  let walk: { since: number; seconds: number; from: Point } | null = null;
-  let grown = 0;
-  let growTime = FIRST_GROW;
-  /** How far the old photo has come out of the plain color. */
-  let ready = 0;
-  /** Whether there is a photo of today to uncover. */
-  let hasNow = false;
-  let closing = false;
-  let gone = 0;
+  let size = { width: 1, height: 1, ratio: 1 };
+  let words = { nameBottom: 0, headlineTop: 0, headlineRight: 0 };
+  /** Everything that moves. Nothing is drawn while all of it rests. */
+  const state = { ready: 0, opening: 0, light: 0, dim: 1, gone: 0, clock: 0 };
+  /** Which share of the width the photos have, and where it starts. The old one changes first. */
+  const crops = { then: [0, 1], now: [0, 1] };
   let origin: Point = { x: 0, y: 0 };
-  let clock = 0;
-  let lastFrame = performance.now();
   let frame = 0;
   let destroyed = false;
 
-  function resize() {
-    const ratio = Math.min(devicePixelRatio, 2);
-    const { clientWidth, clientHeight } = canvas;
-    // Setting the size wipes the canvas, even to the size it already has.
-    if (size.width === clientWidth && size.height === clientHeight && size.ratio === ratio) return;
-    size = { width: clientWidth, height: clientHeight, ratio };
-    canvas.width = size.width * ratio;
-    canvas.height = size.height * ratio;
-    for (const texture of trails) {
-      gl!.bindTexture(gl!.TEXTURE_2D, texture);
-      const [width, height] = [size.width, size.height].map((side) => Math.max(1, Math.round(side * TRAIL_SCALE)));
-      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, width, height, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null);
-    }
-    // Drawn again right away, or the page would flash through until the next frame.
-    drawTrail(0);
-    drawCloak();
+  type Moving = keyof typeof state;
+  const running = new Map<Moving, ReturnType<typeof animate>>();
+  let paused = false;
+  function move(what: Moving, to: number, seconds: number, ease: "linear" | "easeOut" | [number, number, number, number]) {
+    running.get(what)?.stop();
+    const animation = animate(state[what], to, {
+      duration: still ? 0 : seconds,
+      ease,
+      onUpdate: (value) => {
+        state[what] = value;
+        redraw();
+      },
+    });
+    running.set(what, animation);
+    // One that is over would start again when everything goes on.
+    animation.then(() => running.get(what) === animation && running.delete(what));
+    if (paused) animation.pause();
+    return animation;
   }
 
-  /** A slow drift that never shows the edge of the photo. */
-  function view() {
-    const fit = Math.log2(Math.max(size.width / area.width, size.height / area.height) / WORLD);
-    const zoom = fit + 0.42 + 0.05 * Math.cos(clock * 0.07);
-    const scale = 1 / (WORLD * 2 ** zoom);
-    const room = {
-      x: (area.width - size.width * scale) / 2,
-      y: (area.height - size.height * scale) / 2,
-    };
-    return {
-      x: area.x + area.width / 2 + room.x * 0.8 * Math.sin(clock * 0.05),
-      y: area.y + area.height / 2 + room.y * 0.8 * Math.cos(clock * 0.037),
-      zoom,
-      scale,
-    };
+  const isAcross = () => size.width >= 700 && size.width > size.height * 1.1;
+
+  /** Where the site is on the screen, clear of the words and with room for its label above it. */
+  function sitePoint(): Point {
+    const { width, height } = size;
+    if (isAcross()) return { x: (Math.min(words.headlineRight, width * 0.55) + width) / 2, y: height * (height < 700 ? 0.65 : 0.56) };
+    const room = words.headlineTop - words.nameBottom;
+    return { x: width / 2, y: words.nameBottom + room * (height < 700 ? 0.95 : 0.68) };
   }
 
-  /** With no one at the pointer, the opening wanders on its own. */
-  function wander(): Point {
-    return {
-      x: size.width * (0.76 + 0.17 * Math.sin(clock * 0.41)),
-      y: size.height * (0.62 + 0.24 * Math.sin(clock * 0.67 + 1)),
-    };
+  const isCropped = () => crops.then[1] < 1 || crops.now[1] < 1;
+
+  /** Just large enough that the photos fill the screen with the site in its place. */
+  function view(): [number, number, number, number] {
+    const { x, y } = sitePoint();
+    const width = Math.max(
+      SMALLEST_PHOTO * (isAcross() ? 1 : 0.8),
+      x / SITE_SPOT.x,
+      (size.width - x) / (1 - SITE_SPOT.x),
+      (y / SITE_SPOT.y) * PHOTO_SHAPE,
+      ((size.height - y) / (1 - SITE_SPOT.y)) * PHOTO_SHAPE,
+      // On a phone there is only the middle of the photos.
+      isCropped() ? Math.max(x, size.width - x) / (TALL_SHARE / 2) : 0,
+    );
+    const height = width / PHOTO_SHAPE;
+    return [SITE_SPOT.x - x / width, SITE_SPOT.y - y / height, 1 / width, 1 / height];
   }
 
-  function drawTrail(seconds: number) {
-    const { program, uniform } = trail;
-    gl!.useProgram(program);
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, buffer);
-    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, trails[1], 0);
-    gl!.viewport(0, 0, Math.round(size.width * TRAIL_SCALE), Math.round(size.height * TRAIL_SCALE));
-    gl!.activeTexture(gl!.TEXTURE0);
-    gl!.bindTexture(gl!.TEXTURE_2D, trails[0]);
-    gl!.uniform1f(uniform("uFlip"), 0);
-    gl!.uniform1i(uniform("uTrail"), 0);
-    gl!.uniform2f(uniform("uSize"), size.width, size.height);
-    // Never quite zero: a brush without a width counts as wiping everything.
-    gl!.uniform1f(uniform("uBrush"), Math.max(1, Math.min(size.width, size.height) * 0.27 * easeOut(grown)));
-    gl!.uniform1f(uniform("uFade"), seconds * (closing ? FAST_FADE : FADE));
-    const stroke = (hasNow && brush) || { from: { x: -9999, y: -9999 }, to: { x: -9999, y: -9999 } };
-    gl!.uniform4f(uniform("uStroke"), stroke.from.x, stroke.from.y, stroke.to.x, stroke.to.y);
-    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
-    trails = [trails[1], trails[0]];
-  }
-
-  function drawCloak() {
-    const { program, uniform } = cloak;
-    const { x, y, scale } = view();
-    gl!.useProgram(program);
-    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+  function draw() {
+    frame = 0;
+    if (destroyed) return;
+    const across = isAcross();
     gl!.viewport(0, 0, canvas.width, canvas.height);
-    [trails[0], then, now].forEach((texture, unit) => {
+    [then, now, lot].forEach((texture, unit) => {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
       gl!.bindTexture(gl!.TEXTURE_2D, texture);
     });
-    gl!.uniform1f(uniform("uFlip"), 1);
-    gl!.uniform1i(uniform("uTrail"), 0);
-    gl!.uniform1i(uniform("uThen"), 1);
-    gl!.uniform1i(uniform("uNow"), 2);
+    gl!.uniform1i(uniform("uThen"), 0);
+    gl!.uniform1i(uniform("uNow"), 1);
+    gl!.uniform1i(uniform("uLot"), 2);
     gl!.uniform2f(uniform("uSize"), size.width, size.height);
-    gl!.uniform4f(
-      uniform("uPhoto"),
-      (x - area.x) / area.width,
-      (y - area.y) / area.height,
-      scale / area.width,
-      scale / area.height,
-    );
+    gl!.uniform1f(uniform("uRatio"), size.ratio);
+    gl!.uniform4f(uniform("uView"), ...view());
+    gl!.uniform2f(uniform("uThenCrop"), crops.then[0], crops.then[1]);
+    gl!.uniform2f(uniform("uNowCrop"), crops.now[0], crops.now[1]);
     gl!.uniform3f(uniform("uShade"), ...colors.shade);
     gl!.uniform3f(uniform("uTint"), ...colors.tint);
-    gl!.uniform2f(uniform("uOrigin"), origin.x, origin.y);
-    gl!.uniform1f(uniform("uGone"), gone);
-    gl!.uniform1f(uniform("uReady"), ready);
+    gl!.uniform1f(uniform("uWords"), across ? words.headlineRight : size.height - words.headlineTop);
+    gl!.uniform1f(uniform("uName"), words.nameBottom);
+    gl!.uniform1i(uniform("uAcross"), Number(across));
+    gl!.uniform1f(uniform("uSlat"), across ? size.width / 48 : size.height / 48);
+    gl!.uniform1f(uniform("uSite"), across ? sitePoint().x : sitePoint().y);
+    gl!.uniform1f(uniform("uOpening"), state.opening);
+    gl!.uniform1f(uniform("uLight"), state.light);
+    gl!.uniform1f(uniform("uDim"), state.dim);
+    gl!.uniform1f(uniform("uReady"), state.ready);
+    gl!.uniform1f(uniform("uOrigin"), across ? origin.x : origin.y);
+    gl!.uniform1f(uniform("uGone"), state.gone);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 
-  function render(time: number) {
-    frame = requestAnimationFrame(render);
-    // The first frame can carry a time from before the cloak was made.
-    const seconds = Math.min(Math.max(0, time - lastFrame) / 1000, 0.05);
-    lastFrame = time;
-    if (!still) clock += seconds;
-    const resting = time - lastTouched > IDLE_AFTER;
-    if (closing) {
-      brush = null;
-    } else if (hasNow && resting && !(still && brush)) {
-      const path = wander();
-      // Nobody has touched the page yet: start on the path itself.
-      const from = brush?.to ?? path;
-      walk ??= { since: time, seconds: walkTime(from, path), from };
-      const to = leadAway(walk.from, path, (time - walk.since) / 1000 / walk.seconds);
-      brush = { from: brush?.to ?? to, to };
-    }
-    grown = Math.min(1, grown + (brush && hasNow ? seconds / growTime : 0));
-    drawTrail(seconds);
-    if (brush) brush = { from: brush.to, to: brush.to };
-    drawCloak();
+  function redraw() {
+    frame ||= requestAnimationFrame(draw);
+  }
+
+  function resize() {
+    const ratio = Math.min(devicePixelRatio, 2);
+    const { clientWidth: width, clientHeight: height } = canvas;
+    // Setting the size wipes the canvas, even to the size it already has.
+    if (size.width === width && size.height === height && size.ratio === ratio) return;
+    size = { width, height, ratio };
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    // Drawn again right away, or the page would flash through until the next frame.
+    draw();
   }
 
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
 
-  /** One after the other: the old photo fills the screen, the one of today only a part of it. */
-  async function loadPhotos(gl: WebGL2RenderingContext) {
-    const photos = heroPhotos();
-    await loadPhoto(gl, then, photos.then);
-    if (destroyed) return;
-    animate(0, 1, { duration: still ? 0 : 1.2, ease: "easeOut", onUpdate: (value) => (ready = value) });
-    await loadPhoto(gl, now, photos.now);
-    // From here on the opening can grow, wherever the mouse is by now.
-    hasNow = true;
+  let closing = false;
+  /** Counts the stories, so a slow photo never replaces a newer one. */
+  let shown = 0;
+  /** The photos of the next story, on their way. */
+  let ahead = new Map<string, Promise<ImageBitmap>>();
+  function take(url: string) {
+    const photo = ahead.get(url) ?? loadPhoto(url);
+    ahead.delete(url);
+    return photo;
   }
-  // Without its photos the page keeps its plain color, and everything on it still works.
-  const loaded = loadPhotos(gl).catch((error) => {
-    if (!destroyed) console.error(error);
-  });
-  frame = requestAnimationFrame(render);
+  /** Waits like everything else moves, so a pause stops this too. */
+  function wait(milliseconds: number) {
+    state.clock = 0;
+    return move("clock", 1, milliseconds / 1000, "linear");
+  }
 
   return {
-    loaded,
-    wipeTo(point) {
-      lastTouched = performance.now();
-      if (walk || !brush) {
-        // Not the first one any more, once that has begun.
-        if (grown > 0) growTime = GROW;
-        // The mouse is back, somewhere else: open up there, and let the old opening close by itself.
-        walk = null;
-        grown = 0;
-        brush = { from: point, to: point };
-      } else {
-        brush = { from: brush.from, to: point };
-      }
+    setWords(name, headline) {
+      words = { nameBottom: name.bottom, headlineTop: headline.top, headlineRight: headline.right };
+      onPlace(sitePoint());
+      redraw();
+    },
+    async show(story) {
+      // A new city shows itself, even while its stories stand still.
+      paused = false;
+      const turn = ++shown;
+      const outdated = () => destroyed || closing || turn !== shown;
+      const photos = photosOf(story);
+      const crop = photos.tall ? [TALL_START, TALL_SHARE] : [0, 1];
+      if (state.light > 0) move("dim", 0, DAYBREAK, "easeOut");
+      const today = take(photos.now);
+      // Whoever waits for it below hears about it. Until then, it is not lost.
+      today.catch(() => {});
+      const past = await take(photos.then);
+      if (outdated()) return;
+      // Nobody sees the slats while they are open, so they can change.
+      fill(gl, then, past);
+      crops.then = crop;
+      past.close();
+      if (state.ready < 1) move("ready", 1, 0.8, "easeOut");
+      if (state.opening > 0) await move("opening", 0, CLOSING, [0.5, 0, 0.3, 1]);
+      const [image] = await Promise.all([today, wait(turn === 1 ? PAST_STAYS.first : PAST_STAYS.later)]);
+      if (outdated()) return;
+      fill(gl, now, image);
+      crops.now = crop;
+      fill(gl, lot, drawLot(story.lot));
+      image.close();
+      running.get("light")?.stop();
+      running.get("dim")?.stop();
+      state.light = 0;
+      state.dim = 1;
+      move("opening", 1, OPENING, [0.4, 0, 0.2, 1]);
+      await wait(OPENING * IN_VIEW * 1000);
+    },
+    pause() {
+      paused = true;
+      running.forEach((animation) => animation.pause());
+    },
+    resume() {
+      paused = false;
+      running.forEach((animation) => animation.play());
+    },
+    prepare(story) {
+      const { then: past, now: today } = photosOf(story);
+      // Whatever was meant to come next before does not any more.
+      ahead = new Map([past, today].map((url) => [url, ahead.get(url) ?? loadPhoto(url)]));
+      // Whoever takes a photo hears about it. Until then, it is not lost.
+      ahead.forEach((photo) => photo.catch(() => {}));
+    },
+    light() {
+      move("light", 1, LIGHTING, [0.2, 0.5, 0.2, 1]);
     },
     close() {
       closing = true;
+      paused = false;
+      move("opening", 0, 0.7, [0.5, 0, 0.3, 1]);
     },
     async open(from) {
       origin = from;
-      // As far as the farthest corner.
-      const reach = Math.hypot(Math.max(from.x, size.width - from.x), Math.max(from.y, size.height - from.y)) + 40;
-      await animate(1, reach, { duration: still ? 0 : OPENING_TIME, ease: [0.6, 0, 0.3, 1], onUpdate: (value) => (gone = value) });
+      const [at, end] = isAcross() ? [from.x, size.width] : [from.y, size.height];
+      // As far as the farthest edge, and until the last slat is gone as well.
+      const reach = Math.max(at, end - at) + end * 0.25;
+      await move("gone", reach, OPENING_TIME, [0.6, 0, 0.3, 1]);
     },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frame);
+      running.forEach((animation) => animation.stop());
       observer.disconnect();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();

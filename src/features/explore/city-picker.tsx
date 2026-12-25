@@ -4,6 +4,7 @@ import { clsx } from "clsx";
 import { Select } from "radix-ui";
 import { cities, findCity } from "@/cities";
 import type { City } from "@/cities/types";
+import { ChangingText } from "@/components/changing-text";
 import { Icon } from "@/components/icon";
 
 const countries = [...new Set(cities.map((city) => city.country))];
@@ -29,7 +30,9 @@ export function CityPicker({ value, onChange, className }: Props) {
         className={clsx("flex items-center gap-1 rounded-full font-semibold", className)}
       >
         {/* On its own it stays empty until JavaScript runs, and then pushes everything next to it aside. */}
-        <Select.Value>{value.name}</Select.Value>
+        <Select.Value>
+          <ChangingText>{value.name}</ChangingText>
+        </Select.Value>
         <Icon name="down" className="size-4" />
       </Select.Trigger>
       <Select.Portal>

@@ -7,7 +7,7 @@ export const mesa: City = {
   timeZone: "America/Phoenix",
   center: { lat: 33.4152, lon: -111.8315 },
   bounds: { south: 33.3, west: -111.9, north: 33.51, east: -111.58 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [6, 11] },
     { upTo: 19, months: [17, 26] },

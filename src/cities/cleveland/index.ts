@@ -10,7 +10,7 @@ export const cleveland: City = {
   timeZone: "America/New_York",
   center: { lat: 41.4993, lon: -81.6944 },
   bounds: { south: 41.39, west: -81.88, north: 41.61, east: -81.53 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     tiled(2023, `${OHIO}/osip_3_cache/MapServer`, 20),
     // Always the latest one. The state flew over Cleveland in March 2025.

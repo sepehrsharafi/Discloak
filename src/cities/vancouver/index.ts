@@ -15,7 +15,7 @@ export const vancouver: City = {
   timeZone: "America/Vancouver",
   center: { lat: 49.2612, lon: -123.1139 },
   bounds: { south: 49.195, west: -123.23, north: 49.32, east: -123.02 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     photos(1994, undefined, 18),
     photos(1999, undefined, 20),

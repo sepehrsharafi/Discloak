@@ -21,7 +21,8 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 | `npx tsx src/cities/toronto/sync-lobbying.ts` | Refreshes Toronto's lobbying register. Weekly |
 | `npx tsx src/cities/france/build-owners.ts` | Refreshes the owners in the French cities. Once a year, in autumn |
 | `npm run photos` | Lists buildings that have a real photo on Wikimedia Commons. Once a month is plenty |
-| `npm run hero` | Rebuilds the two aerial photos behind the start screen |
+| `npm run streets` | Lists every street from OpenStreetMap, which the search needs for typing mistakes and for quiet streets. A few times a year is plenty. `npm run streets paris` does one city |
+| `npm run hero` | Rebuilds the photos and stories on the start screen, from `data/`. The app has to be running, it knows the owners. `npm run hero paris` does one city |
 | `npm test` | Checks the rules: stages, owners, privacy, lobbying, wording |
 | `npm run build` | Production build |
 
@@ -32,10 +33,11 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 | `src/site.config.ts` | Name, tagline and web address, in one place |
 | `src/cities` | `types.ts` is the shape every city returns. Each city's folder is the only place that knows its datasets |
 | `src/db` | The database: its tables, and how the scripts fill them |
-| `src/features/start` | Start screen: the 1924 city that wipes away to today |
+| `src/features/start` | Start screen: a few real projects, told one after the other |
 | `src/features/explore` | The main screen, its panel, the search and the URL |
 | `src/features/changes`, `who`, `time` | What's changing, who's behind it, then and now |
 | `src/features/map` | Everything drawn on the map |
+| `src/streets` | The address search: the city's own list first, then the street put right, then a second source, then the street itself |
 | `src/photos` | Finds a photo of exactly one building, or none |
 | `src/features/pages` | Public pages for cities, neighborhoods and projects |
 
@@ -43,4 +45,4 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 
 1. Write `src/cities/<city>` with a `City` in `index.ts`, a `CitySource` in `source.ts`, and `downloadProjects` in `projects.ts`.
 2. Add it to `src/cities/index.ts` and `src/cities/server.ts`.
-3. Run `npm run sync <city>` and `npm run photos <city>`.
+3. Run `npm run sync <city>`, `npm run streets <city>` and `npm run photos <city>`.

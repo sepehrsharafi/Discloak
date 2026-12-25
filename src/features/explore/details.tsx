@@ -26,7 +26,7 @@ export function Details({ title, subtitle, onClose, backLabel, children }: Props
   }, []);
 
   return (
-    <article ref={article} tabIndex={-1} className="space-y-4 outline-none">
+    <article ref={article} tabIndex={-1} className="cascade space-y-4 outline-none">
       {wide && <BackButton onClick={onClose}>{backLabel}</BackButton>}
       <header className="flex items-center gap-3">
         <div className="min-w-0 flex-1">

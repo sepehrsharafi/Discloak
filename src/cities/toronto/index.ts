@@ -15,7 +15,7 @@ export const toronto: City = {
   timeZone: "America/Toronto",
   center: { lat: 43.6612, lon: -79.3832 },
   bounds: { south: 43.58, west: -79.64, north: 43.86, east: -79.11 },
-  supports: { workWindows: false, owners: false, lobbying: true },
+  supports: { owners: false, lobbying: true },
   photoYears: [
     photos(1939, "historic_aerial_1939", 19),
     photos(1954, "historic_aerial_1954", 19),

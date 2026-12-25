@@ -7,7 +7,7 @@ export const newOrleans: City = {
   timeZone: "America/Chicago",
   center: { lat: 29.9511, lon: -90.0715 },
   bounds: { south: 29.86, west: -90.145, north: 30.08, east: -89.72 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [],
   dataCredit: { label: "City of New Orleans Open Data", href: "https://data.nola.gov" },
   note: "New Orleans only publishes a permit once it is issued, so earlier proposals are missing here.",

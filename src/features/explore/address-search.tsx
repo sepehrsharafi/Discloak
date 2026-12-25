@@ -3,58 +3,38 @@
 import { clsx } from "clsx";
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useSuggestions, type Suggestions, warmUp } from "./use-suggestions";
 import type { City, Place } from "@/cities/types";
 import { Icon } from "@/components/icon";
-import { glide, snap } from "@/lib/motion";
-
-const TYPING_PAUSE = 120;
-const MAX_CHOICES = 5;
-
-type Suggestions = { query: string; places: Place[]; failed: boolean };
-
-/** Asks our own server, which knows where each city keeps its addresses. */
-async function searchPlaces(city: City, query: string, signal: AbortSignal): Promise<Place[]> {
-  const response = await fetch(`/api/${city.id}/search?${new URLSearchParams({ q: query })}`, { signal });
-  if (!response.ok) throw new Error(`Address search answered ${response.status}`);
-  return response.json();
-}
-
-function useSuggestions(city: City, query: string) {
-  const [latest, setLatest] = useState<Suggestions>({ query: "", places: [], failed: false });
-
-  useEffect(() => {
-    if (query.length < 3) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      searchPlaces(city, query, controller.signal)
-        .then((places) => setLatest({ query, places: places.slice(0, MAX_CHOICES), failed: false }))
-        .catch(() => {
-          if (!controller.signal.aborted) setLatest({ query, places: [], failed: true });
-        });
-    }, TYPING_PAUSE);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [city, query]);
-
-  if (query.length < 3) return null;
-  // Earlier results stay up while the next ones load, so the list never blinks.
-  return { ...latest, settled: latest.query === query };
-}
+import { easeGlide, glide, snap } from "@/lib/motion";
+import { readTyped } from "@/streets/street-words";
 
 const keyOf = (place: Place) => `${place.label}, ${place.district}, ${place.lat}`;
 
-/** "17 Ave" is the name of a street, not a house on one. */
-const NUMBERED_STREET = /^\d+\w*\s+(?:st|street|ave?|avenue)\b/i;
-
-/** Why there is nothing to choose from. */
-function explain({ query, failed }: Suggestions, city: City) {
+/** What to say below the list, or in place of it. */
+function explain({ query, places, failed }: Suggestions, city: City) {
   if (failed) return "The address search is not answering. Please try again in a moment.";
-  if (!/\d/.test(query) || NUMBERED_STREET.test(query)) return `Add a house number, like "12 ${query}".`;
-  return `No address in ${city.name} matches that.`;
+  if (places.length === 0) return `No street in ${city.name} matches that.`;
+  if (!places.every(({ isStreet }) => isStreet)) return null;
+  const [{ number }] = readTyped(query);
+  return number ? `Number ${number} did not turn up, but you can go to the street.` : "Add a house number to find one building.";
 }
+
+/** Over the start screen the menu is a piece of its own, which fades in and out as a whole. */
+const floatingMenu = {
+  initial: { opacity: 0, y: 10, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 6, scale: 0.985 },
+  transition: { duration: 0.2, ease: easeGlide },
+};
+/** Everywhere else it is a part of the field, which grows. */
+const unfoldingMenu = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: "auto", opacity: 1 },
+  exit: { height: 0, opacity: 0 },
+  transition: { ...glide, opacity: { duration: 0.12 } },
+};
 
 type Props = {
   city: City;
@@ -63,7 +43,12 @@ type Props = {
   mark: ReactNode;
   initialText?: string;
   placeholder?: string;
-  large?: boolean;
+  /** Set in the search bar of the start screen. What it finds lies above the whole bar. */
+  standing?: boolean;
+  /** Offered while nothing is typed yet. */
+  examples?: Place[];
+  /** Called with an example someone is about to choose. */
+  onAim?: (place: Place) => void;
   /** Set where it lies on the map instead of on a panel. */
   floating?: boolean;
   autoFocus?: boolean;
@@ -71,12 +56,37 @@ type Props = {
   aside?: ReactNode;
 };
 
-export function AddressSearch({ city, onChoose, mark, initialText = "", placeholder = "Type an address", large = false, floating = false, autoFocus, aside }: Props) {
+export function AddressSearch({ city, onChoose, mark, initialText = "", placeholder = "Type an address", standing = false, examples = [], onAim, floating = false, autoFocus, aside }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(initialText);
   const [open, setOpen] = useState(false);
+  /** What the text in the field belongs to. */
+  const [subject, setSubject] = useState({ city, initialText });
+  if (subject.city !== city || subject.initialText !== initialText) {
+    setSubject({ city, initialText });
+    // A name that arrives late does not replace what someone is typing by now.
+    if (subject.city !== city || !open) {
+      setText(initialText);
+      setOpen(false);
+    }
+  }
   const [active, setActive] = useState("");
-  const suggestions = useSuggestions(city, open ? text.trim() : "");
+  /** What was typed when someone pressed Enter before the house was found. */
+  const impatient = useRef("");
+  const suggestions = useSuggestions(city, open ? text.trim() : "", ({ query, places: [best] }) => {
+    // A street is not what they asked for, so they get to see it first.
+    if (impatient.current === query && best && !best.isStreet) choose(best);
+    impatient.current = "";
+  });
+  const blank = text.trim() === "";
+  const offered = open ? examples : [];
+  // The examples stay until there is something better, so the menu never closes in between.
+  const found = suggestions && (suggestions.settled || suggestions.places.length > 0);
+  const note = suggestions?.settled ? explain(suggestions, city) : null;
+  const listed = found ? suggestions.places : offered;
+  // One is always ready for the Enter key, also when the list has just changed.
+  const [first] = listed;
+  const current = listed.some((place) => keyOf(place) === active) || !first ? active : keyOf(first);
 
   // The field shows before JavaScript runs. What someone typed by then would be lost otherwise.
   useLayoutEffect(() => {
@@ -99,24 +109,35 @@ export function AddressSearch({ city, onChoose, mark, initialText = "", placehol
     <Command
       shouldFilter={false}
       label="Search for an address"
-      value={active}
-      onValueChange={setActive}
-      onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
+      value={current}
+      onValueChange={(value) => {
+        setActive(value);
+        const example = offered.find((place) => keyOf(place) === value);
+        if (example) onAim?.(example);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false);
+        if (event.key !== "Enter" || blank) return;
+        // What is on the list may still belong to fewer letters, or be the street while the house is on its way.
+        const isOnItsWay = !suggestions?.settled && (suggestions?.query !== text.trim() || readTyped(text)[0].number);
+        if (!isOnItsWay) return;
+        event.preventDefault();
+        impatient.current = text.trim();
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
-      className={clsx("relative z-20", large ? "h-16 md:h-18" : "h-12")}
+      className={standing ? "h-14 md:h-16" : "relative z-20 h-12"}
     >
       <div
         className={clsx(
-          "absolute inset-x-0 top-0 overflow-hidden",
-          large ? "rounded-4xl bg-surface shadow-2xl shadow-midnight/30" : "rounded-3xl",
-          !large && (floating ? "bg-surface shadow-lg shadow-midnight/20" : "bg-wash"),
-          "has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-pink",
+          !standing && "absolute inset-x-0 top-0 overflow-hidden rounded-3xl",
+          !standing && (floating ? "bg-surface shadow-lg shadow-midnight/20" : "bg-wash"),
+          !standing && "has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-pink",
         )}
       >
         <div className="flex items-center">
-        <label className={clsx("flex min-w-0 flex-1 items-center", large ? "h-16 gap-4 px-6 md:h-18 md:px-7" : "h-12 gap-3 pl-4", !large && (aside ? "pr-3" : "pr-4"))}>
+        <label className={clsx("flex min-w-0 flex-1 items-center", standing ? "h-14 gap-3 px-6 md:h-16" : clsx("h-12 gap-3 pl-4", aside ? "pr-3" : "pr-4"))}>
           {mark}
           <Command.Input
             ref={input}
@@ -125,6 +146,7 @@ export function AddressSearch({ city, onChoose, mark, initialText = "", placehol
             placeholder={placeholder}
             onFocus={(event) => {
               setOpen(true);
+              warmUp(city);
               event.currentTarget.select();
             }}
             onValueChange={(value) => {
@@ -134,7 +156,7 @@ export function AddressSearch({ city, onChoose, mark, initialText = "", placehol
             className={clsx(
               "min-w-0 flex-1 bg-transparent outline-none placeholder:text-quiet",
               // Below 16 pixels, an iPhone zooms in on whatever is typed.
-              large ? "text-lead" : "font-semibold max-md:text-[1rem]",
+              standing ? "font-medium max-md:text-[1.0625rem]" : "font-semibold max-md:text-[1rem]",
             )}
           />
           {!aside && <Icon name="search" className="size-5 text-quiet" />}
@@ -143,37 +165,45 @@ export function AddressSearch({ city, onChoose, mark, initialText = "", placehol
         {aside && <div onKeyDown={(event) => event.stopPropagation()}>{aside}</div>}
         </div>
         <AnimatePresence initial={false}>
-          {suggestions && (suggestions.places.length > 0 || suggestions.settled) && (
+          {(listed.length > 0 || suggestions?.settled) && (
             <motion.div
-              initial={{ height: 0 }}
-              animate={{ height: "auto" }}
-              exit={{ height: 0 }}
-              transition={glide}
+              {...(standing ? floatingMenu : unfoldingMenu)}
+              className={clsx(
+                standing
+                  ? "absolute inset-x-0 bottom-full z-20 mb-2 origin-bottom rounded-3xl bg-surface p-2 shadow-2xl shadow-midnight/30 md:p-3"
+                  : "px-2 pb-2",
+              )}
             >
-              <Command.List className={clsx("max-h-[50dvh] overflow-y-auto", large ? "p-3 pt-0" : "p-2 pt-0")}>
-                {suggestions.places.map((place) => (
+              <Command.List
+                className={clsx(
+                  // On a layer of its own, so the highlight can lie behind all the texts it passes.
+                  "isolate max-h-[45dvh] overflow-y-auto rounded-2xl",
+                  standing && "h-(--cmdk-list-height) transition-[height] duration-300 ease-glide",
+                )}
+              >
+                {listed.map((place) => (
                   <Command.Item
                     key={keyOf(place)}
                     value={keyOf(place)}
                     onSelect={() => choose(place)}
                     // Keeps the focus in the field, so blur does not close the list first.
                     onMouseDown={(event) => event.preventDefault()}
-                    className={clsx("relative flex items-baseline gap-3", large ? "px-4 py-3" : "px-2.5 py-2.5")}
+                    className={clsx("relative flex items-baseline gap-3", standing ? "px-4 py-2.5" : "px-2.5 py-2.5")}
                   >
-                    {active === keyOf(place) && (
+                    {current === keyOf(place) && (
                       <motion.span
                         layoutId="active-choice"
                         transition={snap}
-                        className={clsx("absolute inset-0 rounded-2xl", large || floating ? "bg-wash" : "bg-surface")}
+                        className={clsx("absolute inset-0 -z-10 rounded-2xl", standing || floating ? "bg-wash" : "bg-surface")}
                       />
                     )}
                     <span className="relative font-medium">{place.label}</span>
-                    <span className="relative text-small text-quiet">{place.district}</span>
+                    <span className="relative text-small text-quiet">{place.isStreet ? `Street in ${place.district}` : place.district}</span>
                   </Command.Item>
                 ))}
-                {suggestions.settled && suggestions.places.length === 0 && (
-                  <p className="px-4 py-3 text-quiet" role="status">
-                    {explain(suggestions, city)}
+                {note && (
+                  <p className={clsx("text-quiet", listed.length > 0 ? "px-2.5 pt-1.5 pb-2 text-small" : "px-4 py-3", standing && "px-4")} role="status">
+                    {note}
                   </p>
                 )}
               </Command.List>

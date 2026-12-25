@@ -15,7 +15,7 @@ export const seattle: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 47.6085, lon: -122.3355 },
   bounds: { south: 47.49, west: -122.44, north: 47.735, east: -122.235 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [12, 21] },
     { upTo: 19, months: [13, 24] },

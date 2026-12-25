@@ -7,7 +7,7 @@ export const cincinnati: City = {
   timeZone: "America/New_York",
   center: { lat: 39.1031, lon: -84.512 },
   bounds: { south: 39.05, west: -84.72, north: 39.23, east: -84.36 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [12, 23] },
     { upTo: 19, months: [13, 19] },

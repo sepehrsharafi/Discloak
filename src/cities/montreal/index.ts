@@ -7,7 +7,7 @@ export const montreal: City = {
   timeZone: "America/Toronto",
   center: { lat: 45.5088, lon: -73.5673 },
   bounds: { south: 45.4, west: -73.98, north: 45.71, east: -73.47 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // The city's and the region's aerial photos are not free to reuse as map tiles.
   photoYears: [],
   dataCredit: { label: "Ville de Montréal, open data (CC BY 4.0)", href: "https://donnees.montreal.ca" },

@@ -16,7 +16,7 @@ export const sydney: City = {
   center: { lat: -33.8688, lon: 151.2093 },
   // From Campbelltown to Brooklyn on the Hawkesbury, and from the Nepean to the sea.
   bounds: { south: -34.25, west: 150.55, north: -33.4, east: 151.36 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // From 6,100 new buildings with a first permit between April 2022 and October
   // 2023, counted to their last occupation certificate.
   finishMonths: [

@@ -65,6 +65,12 @@ create table if not exists lots (
   primary key (city, lot_id)
 );
 
+-- Every street of a city in one row, because a search always looks at them all.
+create table if not exists streets (
+  city text primary key,
+  data jsonb not null
+);
+
 create table if not exists lobbying (
   city text not null,
   streets text[] not null,

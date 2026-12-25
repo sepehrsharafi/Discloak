@@ -7,7 +7,7 @@ export const miami: City = {
   timeZone: "America/New_York",
   center: { lat: 25.7743, lon: -80.1937 },
   bounds: { south: 25.705, west: -80.32, north: 25.86, east: -80.13 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   photoYears: [{
     label: "2026",
     year: 2026,

@@ -10,7 +10,7 @@ export const bristol: City = {
   center: { lat: 51.4545, lon: -2.5879 },
   bounds,
   planningOnly: true,
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // No aerial photos of Bristol are both openly licensed and served as map tiles.
   photoYears: [],
   dataCredit: {

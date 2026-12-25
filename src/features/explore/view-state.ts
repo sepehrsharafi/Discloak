@@ -43,6 +43,7 @@ export function readView(params: URLSearchParams): ViewState | null {
       lat,
       lon,
       lotId: params.get("lot") ?? undefined,
+      ...(params.get("street") === "on" && { isStreet: true }),
     },
     distance: distances.find((distance) => distance === Number(params.get("within"))) ?? 200,
     area: readArea(area) && area ? area : undefined,
@@ -70,6 +71,7 @@ export function viewHref({ city, place, distance, area, kind, project, owner, li
   if (place.district) params.set("district", place.district);
   params.set("at", `${place.lat.toFixed(6)},${place.lon.toFixed(6)}`);
   if (place.lotId) params.set("lot", place.lotId);
+  if (place.isStreet) params.set("street", "on");
   if (distance && distance !== 200) params.set("within", String(distance));
   if (area) params.set("area", area);
   if (kind) params.set("kind", kind);

@@ -15,7 +15,7 @@ export const melbourne: City = {
   timeZone: "Australia/Melbourne",
   center: { lat: -37.8136, lon: 144.9631 },
   bounds: { south: -37.852, west: 144.896, north: -37.775, east: 144.992 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   // From 66 buildings with a first permit between 2018 and 2022 and a final certificate since.
   finishMonths: [
     { upTo: 19, months: [14, 21] },

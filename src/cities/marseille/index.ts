@@ -9,7 +9,7 @@ export const marseille: City = {
   timeZone: "Europe/Paris",
   center: { lat: 43.2965, lon: 5.3698 },
   bounds: { south: 43.169, west: 5.228, north: 43.392, east: 5.533 },
-  supports: { workWindows: false, owners: true, lobbying: false },
+  supports: { owners: true, lobbying: false },
   finishMonths: [
     { upTo: 2, months: [16, 36] },
     { upTo: 19, months: [32, 76] },

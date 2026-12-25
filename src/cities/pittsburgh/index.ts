@@ -10,7 +10,7 @@ export const pittsburgh: City = {
   timeZone: "America/New_York",
   center: { lat: 40.4406, lon: -79.9959 },
   bounds: { south: 40.36, west: -80.1, north: 40.502, east: -79.865 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [
     drawn(2010, `${PENNSYLVANIA}/pasda/NAIP2010WEB/MapServer`, 17),
     drawn(2015, `${PENNSYLVANIA}/pasda/NAIP2015WEB/MapServer`, 17),

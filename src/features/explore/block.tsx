@@ -10,6 +10,7 @@ import { BackButton } from "@/components/back-button";
 import { YouDot } from "@/components/you-dot";
 import { Changes, type Found } from "@/features/changes/changes";
 import { ProjectDetails } from "@/features/changes/project-details";
+import { projectsHere } from "@/features/changes/projects-here";
 import { AerialPhotos } from "@/features/map/aerial-photos";
 import { AreaOutline } from "@/features/map/area-outline";
 import { BuildingPicker } from "@/features/map/building-picker";
@@ -23,10 +24,9 @@ import { ProjectMarks } from "@/features/map/project-marks";
 import { Spot } from "@/features/map/spot";
 import { TapAway } from "@/features/map/tap-away";
 import { useInView } from "@/features/map/use-in-view";
-import { StreetViewLink } from "@/features/photo/street-view-link";
 import { AddressDetails } from "@/features/who/address-details";
-import { AddressRow } from "@/features/who/address-row";
 import { MissingProject } from "@/features/who/missing-project";
+import { PropertyRow } from "@/features/who/property-row";
 import { Who } from "@/features/who/who";
 import { readArea, writeArea } from "@/lib/area";
 import { isNextDoor } from "@/lib/geo";
@@ -106,15 +106,24 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     onArrive();
   }, [lat, lon, onArrive]);
 
+  /** What is planned at the address itself. It has a place of its own above the list of what is around. */
+  const here = useMemo(
+    () => (found.status === "ready" && place && !place.isStreet && !area ? projectsHere(place, found.data.projects) : []),
+    [found, place, area],
+  );
   const within = useMemo(
     // Whatever has no distance lies in the drawn area.
-    () => (found.status === "ready" ? found.data.projects.filter((p) => (p.distance ?? 0) <= (view?.distance ?? 0)) : []),
-    [found, view?.distance],
+    () =>
+      found.status === "ready"
+        ? found.data.projects.filter((p) => (p.distance ?? 0) <= (view?.distance ?? 0) && !here.includes(p))
+        : [],
+    [found, view?.distance, here],
   );
   const shown = useMemo(() => {
     const ofKind = within.filter((project) => project.kind === view?.kind);
     return ofKind.length > 0 ? ofKind : within;
   }, [within, view?.kind]);
+  const marked = useMemo(() => [...here, ...shown], [here, shown]);
 
   /** A phone has less room for the map while something is open. */
   const tighter = useMemo(
@@ -207,7 +216,8 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     details = (
       <ProjectDetails
         key={opened.id}
-        project={opened}
+        // The entrance of the searched address itself can be far from the middle of its lot.
+        project={here.includes(opened) ? { ...opened, distance: undefined } : opened}
         asOf={found.data.syncedAt}
         onClose={closeDetails}
         backLabel={area ? "Back to your area" : "Back to overview"}
@@ -217,7 +227,13 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     );
   } else if (subject) {
     details = (
-      <AddressDetails key={place.label} city={city} place={place} onClose={closeDetails}>
+      <AddressDetails
+        key={place.label}
+        city={city}
+        place={place}
+        isQuiet={found.status === "ready" && here.length === 0}
+        onClose={closeDetails}
+      >
         {who}
       </AddressDetails>
     );
@@ -237,7 +253,6 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const search = (
     <AddressSearch
       city={city}
-      key={`${lat},${lon}`}
       floating={!wide}
       initialText={place.label}
       placeholder={unnamed ? "Finding the address…" : undefined}
@@ -285,7 +300,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
       {missed && <Miss at={missed.at}>{missed.reason}</Miss>}
       {landed && !night && !slider && !drawing && (
         <ProjectMarks
-          projects={shown}
+          projects={marked}
           distance={view.distance}
           highlighted={highlighted ?? view.project ?? null}
           onHighlight={setHighlighted}
@@ -330,6 +345,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
         arrival={arrival}
         stop={stop}
         onStop={setStop}
+        details={details && { id: opened?.id ?? place.label, content: details }}
         header={
           <>
             <div className="mb-3 flex items-center justify-between">
@@ -344,26 +360,28 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
           <PanelLoading label="Finding the address" />
         ) : view.project && !opened ? (
           <MissingProject nearby={found} onBack={closeDetails} />
-        ) : wide && details ? (
-          details
         ) : (
-          // A phone shows the details in a card of their own, and keeps the overview for later.
           <div className="space-y-5">
             {area ? (
               <BackButton onClick={closeDetails}>{`Back to ${place.label}`}</BackButton>
-            ) : hasOwners ? (
-              <AddressRow city={city} place={place} onOpen={openOwner} />
             ) : (
-              // Without owners the address has no details of its own to put this in.
-              <StreetViewLink lat={place.lat} lon={place.lon} className="w-full" />
+              !place.isStreet && (
+                <PropertyRow
+                  city={city}
+                  place={place}
+                  project={found.status === "ready" ? (here[0] ?? null) : undefined}
+                  onOpen={here[0] ? () => openProject(here[0].id) : openOwner}
+                />
+              )
             )}
             <Changes
               city={city}
               found={found}
               within={within}
+              isBusyHere={here.length > 0}
               shown={shown}
               view={view}
-              cameFrom={wide ? cameFrom : undefined}
+              cameFrom={wide && !details ? cameFrom : undefined}
               highlighted={highlighted}
               onHighlight={setHighlighted}
               onOpen={openProject}

@@ -1,10 +1,12 @@
 "use client";
 
-import { motion, useDragControls } from "motion/react";
+import { clsx } from "clsx";
+import { animate, AnimatePresence, motion, useDragControls, useIsPresent, useMotionValue, useReducedMotion } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 import { glide } from "@/lib/motion";
 import { useWideScreen } from "@/lib/use-media";
 import type { Arrival } from "./journey";
+import { GripBar, gripStrip, useSheetGrip } from "./sheet-grip";
 
 export type SheetStop = "peek" | "half" | "full";
 
@@ -36,6 +38,8 @@ type Props = {
   /** Stands above the content on a wide screen. A phone has it on top of the map instead. */
   header: ReactNode;
   children: ReactNode;
+  /** Whatever someone opened. It takes the place of the content on a wide screen. A phone shows it in a `ProjectSheet`. */
+  details?: { id: string; content: ReactNode } | null;
   stop: SheetStop;
   onStop: (stop: SheetStop) => void;
   /** Whether the sheet makes room for something else. */
@@ -43,7 +47,7 @@ type Props = {
 };
 
 /** A card beside the map, or on a phone a sheet that slides up over it. */
-export function Panel({ header, children, ...sheet }: Props) {
+export function Panel({ header, details, children, ...sheet }: Props) {
   const section = useRef<HTMLElement>(null);
   const wide = useWideScreen();
 
@@ -54,7 +58,7 @@ export function Panel({ header, children, ...sheet }: Props) {
     if (takesFocus) section.current?.focus({ preventScroll: true });
   }, [takesFocus]);
 
-  if (wide) return <Side section={section} arrival={arrival} header={header}>{children}</Side>;
+  if (wide) return <Side section={section} arrival={arrival} header={header} details={details}>{children}</Side>;
   return <Sheet section={section} {...sheet}>{children}</Sheet>;
 }
 
@@ -77,7 +81,9 @@ type Section = {
   children: ReactNode;
 } & Pick<Props, "arrival">;
 
-function Side({ section, arrival, header, children }: Section & Pick<Props, "header">) {
+const page = "scroll-quiet absolute inset-0 px-6 pt-2 pb-8";
+
+function Side({ section, arrival, header, details, children }: Section & Pick<Props, "header" | "details">) {
   return (
     <motion.section
       ref={section}
@@ -90,34 +96,87 @@ function Side({ section, arrival, header, children }: Section & Pick<Props, "hea
       className="fixed inset-y-4 left-4 z-10 flex w-88 flex-col overflow-hidden rounded-4xl bg-surface shadow-2xl shadow-midnight/20 outline-none lg:w-108"
     >
       <div className="px-6 pt-5">{header}</div>
-      <div data-scroller className="scroll-quiet mt-3 min-h-0 flex-1 px-6 pt-2 pb-8">{children}</div>
+      <div className="relative mt-3 min-h-0 flex-1 overflow-clip [--arrive-from:translateX(2rem)]">
+        {/* Stays underneath, so going back is instant and leads to the same place in the list. */}
+        <div
+          data-scroller
+          inert={Boolean(details)}
+          className={clsx(
+            page,
+            details
+              ? "invisible opacity-0 transition-[translate,opacity,visibility] duration-150 motion-safe:-translate-x-8"
+              : "transition-[translate,opacity] delay-60 duration-400 ease-glide",
+          )}
+        >
+          {children}
+        </div>
+        <AnimatePresence initial={false}>
+          {details && <DetailsPage key={details.id}>{details.content}</DetailsPage>}
+        </AnimatePresence>
+      </div>
     </motion.section>
   );
 }
 
-const higher: Record<SheetStop, SheetStop> = { peek: "half", half: "full", full: "peek" };
+/** Comes in piece by piece, see `Details`, and leaves as a whole, the way it came. */
+function DetailsPage({ children }: { children: ReactNode }) {
+  const still = useReducedMotion();
+  return (
+    <motion.div
+      data-scroller
+      inert={!useIsPresent()}
+      // Written out as a transform, because the graphics card can move that by itself.
+      animate={{ opacity: 1, transform: "translateX(0px)" }}
+      exit={{ opacity: 0, transform: still ? "translateX(0px)" : "translateX(32px)" }}
+      transition={{ duration: 0.15, ease: "easeOut" }}
+      className={page}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+const stops: SheetStop[] = ["peek", "half", "full"];
+
+/** From here on a pull or a flick counts, even when the next stop is still far away. */
+const FAR_ENOUGH = 24;
+const FAST_ENOUGH = 250;
 
 function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pick<Props, "stop" | "onStop" | "away">) {
   const heights = sheetHeights(useScreenHeight());
   const controls = useDragControls();
   const dragged = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
   const offset = heights.full - heights[stop];
   const isPeeking = stop === "peek";
+  const y = useMotionValue(offset);
+
+  useSheetGrip({ controls, scroller, canRise: stop !== "full", disabled: isPeeking });
+
+  // What shows of a closed sheet is always its beginning.
+  useEffect(() => {
+    if (isPeeking) scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [isPeeking]);
 
   function settle(moved: number, velocity: number) {
     const landing = heights[stop] - moved - velocity * 0.18;
-    const stops = Object.keys(heights) as SheetStop[];
-    onStop(stops.reduce((a, b) => (Math.abs(heights[b] - landing) < Math.abs(heights[a] - landing) ? b : a)));
+    let next = stops.reduce((a, b) => (Math.abs(heights[b] - landing) < Math.abs(heights[a] - landing) ? b : a));
+    const isFlick = Math.abs(velocity) > FAST_ENOUGH;
+    if (next === stop && (isFlick || Math.abs(moved) > FAR_ENOUGH)) {
+      next = stops[stops.indexOf(stop) - Math.sign(isFlick ? velocity : moved)] ?? stop;
+    }
+    if (next === stop) animate(y, offset, glide);
+    else onStop(next);
   }
 
-  return (
+  const sheet = (
     <motion.section
       ref={section}
       tabIndex={-1}
       inert={away}
       aria-label="About this spot"
       initial={arrival ? { y: heights.full + 40 } : false}
-      animate={{ y: away || arrival === "hidden" ? heights.full + 40 : offset }}
+      animate={{ y: arrival === "hidden" ? heights.full + 40 : offset }}
       transition={arrival ? arriving : glide}
       drag="y"
       dragListener={false}
@@ -139,19 +198,21 @@ function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pic
         event.preventDefault();
         event.stopPropagation();
       }}
-      style={{ height: heights.full }}
-      className="fixed inset-x-0 bottom-0 z-20 flex flex-col rounded-t-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
+      style={{ y, height: heights.full }}
+      className="pointer-events-auto flex flex-col rounded-t-4xl bg-surface shadow-2xl shadow-midnight/40 outline-none"
     >
       <button
         type="button"
-        aria-label={stop === "full" ? "Make the panel smaller" : "Make the panel bigger"}
+        aria-label={isPeeking ? "Open the panel" : "Close the panel"}
+        aria-expanded={!isPeeking}
         onPointerDown={(event) => !isPeeking && controls.start(event)}
-        onClick={() => onStop(higher[stop])}
-        className="flex h-7 shrink-0 touch-none items-center justify-center"
+        onClick={() => onStop(isPeeking ? "half" : "peek")}
+        className={gripStrip}
       >
-        <span className="h-1.5 w-11 rounded-full bg-line" />
+        <GripBar />
       </button>
       <div
+        ref={scroller}
         className={isPeeking ? "min-h-0 flex-1 touch-none overflow-hidden px-5 select-none" : "scroll-quiet min-h-0 flex-1 px-5"}
         // Room for the part of the sheet that hangs below the screen.
         style={{ paddingBottom: `calc(${offset + 24}px + env(safe-area-inset-bottom))` }}
@@ -159,5 +220,17 @@ function Sheet({ section, arrival, children, stop, onStop, away }: Section & Pic
         {children}
       </div>
     </motion.section>
+  );
+
+  return (
+    // Making room is a transition of its own, which stays smooth on a slow phone while the next sheet is being built.
+    <div
+      className={clsx(
+        "pointer-events-none fixed inset-x-0 bottom-0 z-20 transition-[translate,visibility] ease-glide motion-reduce:transition-none",
+        away ? "invisible translate-y-[calc(100%+2.5rem)] duration-300" : "duration-450",
+      )}
+    >
+      {sheet}
+    </div>
   );
 }

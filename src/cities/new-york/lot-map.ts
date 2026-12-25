@@ -50,6 +50,16 @@ async function findLot(question: Record<string, string>): Promise<Lot | null> {
 export const lotAt = (point: LatLon) => findLot(under(point));
 export const lotById = (lotId: string) => findLot({ where: `BBL=${Number(lotId)}` });
 
+/** The outline of a lot, as rings of longitude and latitude. */
+export async function lotShape(lotId: string): Promise<number[][][]> {
+  const params = new URLSearchParams({ where: `BBL=${Number(lotId)}`, outFields: "BBL", outSR: "4326", f: "json" });
+  const response = await fetch(`${LOTS}/query?${params}`, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`The city map answered ${response.status}`);
+  const { features } = (await response.json()) as { features?: { geometry: { rings: number[][][] } }[] };
+  if (!features?.length) throw new Error(`The city map has no lot ${lotId}`);
+  return features[0].geometry.rings;
+}
+
 /** Lots without a building share a number such as 2000000, which says nothing. */
 export const realBuilding = (number: unknown) => (Number(number) % 1_000_000 ? Number(number) : null);
 

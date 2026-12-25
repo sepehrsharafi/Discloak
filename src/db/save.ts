@@ -4,6 +4,7 @@ import { streetsOf } from "@/cities/toronto/lobbying";
 import type { Registration } from "@/cities/toronto/registry";
 import type { StoredProject } from "@/cities/types";
 import type { KnownBuilding } from "@/photos/known-buildings";
+import type { StreetRow } from "@/streets/street-store";
 import { query, transaction } from "@/db";
 import { schema } from "./schema";
 
@@ -84,6 +85,9 @@ export const saveOwners = (city: string, { owners, privateLots }: Pick<OwnersFil
       [...byLot].map(([lot_id, owner]) => ({ lot_id, owner })),
     );
   });
+
+export const saveStreets = (city: string, streets: StreetRow[]) =>
+  query("insert into streets values ($1, $2) on conflict (city) do update set data = excluded.data", [city, JSON.stringify(streets)]);
 
 export const saveLobbying = (city: string, registrations: Registration[]) =>
   transaction(async (write) => {

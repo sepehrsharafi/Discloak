@@ -7,7 +7,7 @@ export const sanJose: City = {
   timeZone: "America/Los_Angeles",
   center: { lat: 37.3382, lon: -121.8863 },
   bounds: { south: 37.12, west: -122.05, north: 37.47, east: -121.58 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [],
   dataCredit: { label: "City of San José Open Data", href: "https://data.sanjoseca.gov" },
   addressCredit: "Properties: County of Santa Clara",

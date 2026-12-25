@@ -11,7 +11,7 @@ export const norfolk: City = {
   timeZone: "America/New_York",
   center: { lat: 36.8508, lon: -76.2859 },
   bounds: { south: 36.82, west: -76.345, north: 36.97, east: -76.175 },
-  supports: { workWindows: false, owners: false, lobbying: false },
+  supports: { owners: false, lobbying: false },
   photoYears: [2002, 2006, 2009, 2013, 2017, 2021, 2025].map(photos),
   photoCredit: "Photos: Virginia Geographic Information Network (VGIN)",
   dataCredit: { label: "City of Norfolk Open Data", href: "https://data.norfolk.gov" },

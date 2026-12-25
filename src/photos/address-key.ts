@@ -1,4 +1,4 @@
-const SHORT_FORMS: Record<string, string> = {
+export const SHORT_FORMS: Record<string, string> = {
   street: "st", saint: "st", avenue: "ave", av: "ave", road: "rd", place: "pl", boulevard: "blvd", bd: "blvd",
   drive: "dr", lane: "ln", court: "ct", square: "sq", terrace: "ter", parade: "pde", crescent: "cres",
   west: "w", east: "e", north: "n", south: "s", ouest: "w", est: "e", nord: "n", sud: "s",

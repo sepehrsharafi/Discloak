@@ -101,7 +101,7 @@ function Screens({ atStart, wantMap }: { atStart: boolean; wantMap: () => void }
           leaving={leaving}
           opensAt={opening ? journey?.opensAt : undefined}
           onOpened={opened}
-          onLeave={(from, place) => {
+          onLeave={(from, place, elsewhere = city) => {
             if (leaving) return;
             wantMap();
             setJourney({
@@ -113,7 +113,7 @@ function Screens({ atStart, wantMap }: { atStart: boolean; wantMap: () => void }
               open: false,
               arrived: false,
             });
-            router.push(place ? viewHref({ city, place }) : browseHref(city));
+            router.push(place ? viewHref({ city: elsewhere, place }) : browseHref(city));
           }}
         />
       )}

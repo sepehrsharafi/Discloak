@@ -37,3 +37,6 @@ jobs:
       - name: Photos, on the first of the month
         if: ${{ !cancelled() }}
         run: if [ "$(date +%d)" = 01 ]; then npm run photos; fi
+      - name: Streets, four times a year
+        if: ${{ !cancelled() }}
+        run: case "$(date +%m%d)" in 0102|0402|0702|1002) npm run streets;; esac

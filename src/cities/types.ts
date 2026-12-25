@@ -48,13 +48,6 @@ export type ListedProject = Project & {
 
 export type NearbyProject = ListedProject & { distance: number };
 
-export type WorkWindow = LatLon & {
-  siteAddress: string;
-  /** Local wall-clock time in the city, without an offset. */
-  startsAt: string;
-  endsAt: string;
-};
-
 /** A private owner carries nothing but the fact that it is private. */
 export type Owner =
   | { kind: "private"; lotId: string }
@@ -116,7 +109,7 @@ export type City = {
   famousDistricts?: boolean;
   /** Roughly the city limits. Clicks and searches outside are left alone. */
   bounds: { south: number; west: number; north: number; east: number };
-  supports: { workWindows: boolean; owners: boolean; lobbying: boolean };
+  supports: { owners: boolean; lobbying: boolean };
   finishMonths?: FinishMonths;
   /** Set where the records are planning applications, so they say nothing about a building permit. */
   planningOnly?: boolean;
@@ -142,6 +135,8 @@ export type Place = LatLon & {
   label: string;
   district: string;
   lotId?: string;
+  /** Set when it stands for a whole street and not for one address on it. */
+  isStreet?: true;
 };
 
 /**
@@ -156,7 +151,6 @@ export type CitySource = {
   /** The address at a point someone clicked, or null when there is none close by. */
   placeAt(point: LatLon): Promise<Place | null>;
   /** The rest exists only where `supports` says so. */
-  workWindows?(near: LatLon, radius: number): Promise<WorkWindow[]>;
   owner?(lotId: string): Promise<Owner | null>;
   linkedBuildings?(lotId: string): Promise<LinkedBuildings | null>;
   lobbying?(query: { lotId?: string; address: string }): Promise<Lobbying[]>;
