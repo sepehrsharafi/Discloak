@@ -1,9 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { City } from "@/cities/types";
 import { YouDot } from "@/components/you-dot";
 import { site } from "@/site.config";
 
 type Props = {
+  /** The city it is about, for the way back to it. */
+  city?: City;
   /** A line above the question, such as the neighborhood. */
   context: ReactNode;
   question: string;
@@ -14,7 +17,7 @@ type Props = {
 };
 
 /** The question people typed, the answer right below it, and the towers it is about. */
-export function PageShell({ context, question, answer, action, skyline, children }: Props) {
+export function PageShell({ city, context, question, answer, action, skyline, children }: Props) {
   return (
     <>
       <header className="bg-cobalt text-white">
@@ -30,6 +33,8 @@ export function PageShell({ context, question, answer, action, skyline, children
               {action && (
                 <Link
                   href={action.href}
+                  // The map is not in any search engine, so there is no need to follow every link to it.
+                  rel="nofollow"
                   className="mt-7 inline-flex h-12 items-center gap-3 rounded-full bg-white pr-6 pl-5 font-semibold text-ink"
                 >
                   <YouDot className="size-3" />
@@ -42,6 +47,12 @@ export function PageShell({ context, question, answer, action, skyline, children
         </div>
       </header>
       <main className="mx-auto max-w-7xl divide-y divide-line px-5 py-4 *:py-10 md:px-10 md:*:py-14">{children}</main>
+      <nav aria-label="More pages" className="mx-auto flex max-w-7xl flex-wrap gap-x-6 gap-y-2 border-t border-line px-5 py-8 font-medium md:px-10">
+        <Link href="/">Search an address</Link>
+        {city && <Link href={`/${city.id}`}>All of {city.name}</Link>}
+        <Link href="/cities">All cities</Link>
+        <Link href="/about">About {site.name}</Link>
+      </nav>
     </>
   );
 }

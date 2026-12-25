@@ -23,6 +23,7 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 | `npm run photos` | Lists buildings that have a real photo on Wikimedia Commons. Once a month is plenty |
 | `npm run streets` | Lists every street from OpenStreetMap, which the search needs for typing mistakes and for quiet streets. A few times a year is plenty. `npm run streets paris` does one city |
 | `npm run hero` | Rebuilds the photos and stories on the start screen, from `data/`. The app has to be running, it knows the owners. `npm run hero paris` does one city |
+| `npm run indexnow` | Tells Bing and others which pages changed in the last day. Runs after every sync once the variable `SITE_URL` is set on GitHub |
 | `npm test` | Checks the rules: stages, owners, privacy, lobbying, wording |
 | `npm run build` | Production build |
 
@@ -39,7 +40,8 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 | `src/features/map` | Everything drawn on the map |
 | `src/streets` | The address search: the city's own list first, then the street put right, then a second source, then the street itself |
 | `src/photos` | Finds a photo of exactly one building, or none |
-| `src/features/pages` | Public pages for cities, neighborhoods and projects |
+| `src/features/pages` | Public pages for cities, neighborhoods and projects, with their share images and structured data |
+| `SEO.md` | How the site gets found, and what is left to do for it |
 
 ## Adding a city
 

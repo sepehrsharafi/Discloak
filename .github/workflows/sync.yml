@@ -32,6 +32,11 @@ jobs:
       - run: npm ci
       - name: Projects
         run: npm run sync
+      - name: Tell the search engines what changed, once SITE_URL is set under Variables
+        if: ${{ !cancelled() && vars.SITE_URL != '' }}
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
+        run: npm run indexnow
       - name: Toronto's lobbying register, about once a week
         if: ${{ !cancelled() }}
         run: case "$(date +%d)" in 01|09|17|25) npx tsx src/cities/toronto/sync-lobbying.ts;; esac

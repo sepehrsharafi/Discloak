@@ -5,6 +5,7 @@ import { biggestSlugs, findArea, findPage, syncedAt } from "@/cities/project-sto
 import { AreaView, pagesAnswer } from "@/features/pages/area-view";
 import { ProjectView } from "@/features/pages/project-view";
 import { answerFor } from "@/lib/describe";
+import { pageMetadata } from "@/lib/page-metadata";
 import { areaTitle, districtName } from "@/lib/place-name";
 
 type Props = PageProps<"/[city]/[slug]">;
@@ -23,24 +24,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { city: cityId, slug } = await params;
   const city = findCity(cityId);
   if (!city) return {};
-  const canonical = `/${cityId}/${slug}`;
+  const path = `/${cityId}/${slug}`;
 
   const page = await findPage(cityId, slug);
   if (page) {
     const { address, district } = page.main;
-    return {
-      title: `What's being built at ${address}, ${districtName(city, district)}?`,
-      description: answerFor(page.main, await syncedAt(cityId)),
-      alternates: { canonical },
-    };
+    const place = `${address}, ${districtName(city, district)}`;
+    const title = `What's being built at ${place}?`;
+    return pageMetadata({ title, description: `${place}: ${answerFor(page.main, await syncedAt(cityId))}`, path, alt: title });
   }
   const found = await findArea(cityId, slug);
   if (found) {
-    return {
-      title: `What's being built in ${areaTitle(city, found.area)}?`,
-      description: pagesAnswer(found.pages, found.area.buildings),
-      alternates: { canonical },
-    };
+    const place = areaTitle(city, found.area);
+    const title = `What's being built in ${place}?`;
+    return pageMetadata({ title, description: `${place}: ${pagesAnswer(found.pages, found.area.buildings)}`, path, alt: title });
   }
   return {};
 }

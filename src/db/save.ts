@@ -35,7 +35,7 @@ export const saveProjects = (city: string, syncedAt: string, stored: StoredProje
          finished boolean, lot_id text, slug text, page_slug text, is_main boolean, size double precision, area_key text, data jsonb)
        on conflict (city, key) do update set lat = excluded.lat, lon = excluded.lon, finished = excluded.finished,
          lot_id = excluded.lot_id, slug = excluded.slug, page_slug = excluded.page_slug, is_main = excluded.is_main,
-         size = excluded.size, area_key = excluded.area_key, data = excluded.data
+         size = excluded.size, area_key = excluded.area_key, data = excluded.data, changed_at = now()
        where (projects.data, projects.page_slug, projects.is_main) is distinct from (excluded.data, excluded.page_slug, excluded.is_main)`,
       city,
       projects,

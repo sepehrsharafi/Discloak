@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { defaultCity } from "@/cities";
 import type { City, LatLon, Place } from "@/cities/types";
@@ -76,9 +77,16 @@ export function Start({ city, onCity, onSettled, onAim, onLeave, leaving, opensA
 
       <motion.main inert={leaving} animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.35 }} className="h-full">
         <div className="relative flex h-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white md:p-10 [@media(max-height:340px)]:overflow-y-auto">
-          <p ref={name} className="w-fit pt-1.5 font-display text-title max-md:px-2">
-            {site.name}
-          </p>
+          {/* Leaves room for the pause button. */}
+          <div className="flex items-start justify-between gap-6 pr-15 md:pr-16">
+            <p ref={name} className="w-fit pt-1.5 font-display text-title max-md:px-2">
+              {site.name}
+            </p>
+            <nav aria-label="More pages" className="flex h-11 items-center gap-5 font-semibold md:-mt-2">
+              <Link href="/cities">Cities</Link>
+              <Link href="/about">About</Link>
+            </nav>
+          </div>
 
           <h1 ref={words} className="mt-auto w-fit font-accent text-hero max-md:px-2">
             <span className="sr-only">{site.tagline}</span>

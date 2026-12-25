@@ -23,6 +23,8 @@ create table if not exists projects (
   data jsonb not null,
   primary key (city, key)
 );
+-- When something about it last changed. Search engines ask for that.
+alter table projects add column if not exists changed_at timestamptz not null default now();
 create index if not exists projects_spot on projects (city, lat, lon) where not finished;
 create index if not exists projects_slug on projects (city, slug);
 create index if not exists projects_lot on projects (city, lot_id);

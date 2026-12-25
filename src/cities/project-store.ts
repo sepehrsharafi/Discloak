@@ -117,15 +117,55 @@ export async function countBuildings(city: string) {
   return count;
 }
 
-/** The web addresses of every page of a city. */
+/** The web addresses of every page of a city, and when each project last changed. */
 export async function allSlugs(city: string) {
   "use cache";
   cacheLife("days");
-  const rows = await query<{ slug: string }>(
-    "select slug from areas where city = $1 union all select slug from projects where city = $1 and is_main",
-    [city],
+  const [areas, projects] = await Promise.all([
+    query<{ slug: string }>("select slug from areas where city = $1 order by slug", [city]),
+    // Read by name, because a database has this column only after its next sync.
+    query<{ slug: string; changed_at: string | null }>(
+      "select slug, to_jsonb(p) ->> 'changed_at' as changed_at from projects p where city = $1 and is_main order by size desc, key",
+      [city],
+    ),
+  ]);
+  return {
+    areas: areas.map(({ slug }) => slug),
+    projects: projects.map(({ slug, changed_at }) => ({ slug, changedAt: changed_at ?? undefined })),
+  };
+}
+
+/** How many new buildings are on their way in each city. The same count as `countBuildings`. */
+export async function buildingsByCity(): Promise<Record<string, number>> {
+  "use cache";
+  cacheLife("days");
+  const rows = await query<{ city: string; count: number }>(
+    `select city, count(*)::int as count from projects
+     where not finished and data->>'kind' = 'new_building' and (is_main or page_slug is null) group by city`,
   );
-  return rows.map(({ slug }) => slug);
+  return Object.fromEntries(rows.map(({ city, count }) => [city, count]));
+}
+
+/** The tallest building of each city, the tallest of all first. */
+export async function tallestByCity(count: number): Promise<ProjectPage[]> {
+  "use cache";
+  cacheLife("days");
+  const rows = await query<PageRow & { city: string }>(
+    `select city, slug, data from (
+       select distinct on (city) city, slug, data, (data->>'floors')::numeric as floors from projects
+       where is_main and data ? 'floors' order by city, floors desc, key
+     ) tallest order by floors desc limit $1`,
+    [count],
+  );
+  return rows.map((row) => toPage(row.city, row));
+}
+
+/** One project by its id, for a link to the map that has it open. */
+export async function findProject(city: string, id: string): Promise<ListedProject | null> {
+  "use cache";
+  cacheLife("days");
+  const [found] = await query<Row & { page_slug: string | null }>("select data, page_slug from projects where city = $1 and key = $2", [city, id]);
+  return found ? { ...toProject(city, found.data), pageSlug: found.page_slug ?? undefined } : null;
 }
 
 /** The biggest buildings of each city. */

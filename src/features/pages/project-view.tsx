@@ -14,6 +14,7 @@ import { ProjectLinks } from "./project-links";
 import { SitePhoto } from "./site-photo";
 import { SitePhotos } from "./site-photos";
 import { Skyline, type Tower } from "./skyline";
+import { areaCrumb, cityCrumb, pageCrumb, pageThings, sitePlace, StructuredData } from "./structured-data";
 import { neighborsOf } from "./towers";
 
 const NEIGHBORS_IN_SKYLINE = 5;
@@ -52,8 +53,12 @@ export async function ProjectView({ city, page }: Props) {
     ["Usual finish", finish && `${finish.from} to ${finish.to}`],
   ];
 
+  const question = `What's being built at ${main.address}?`;
+  const answer = answerFor(main, updated);
+
   return (
     <PageShell
+      city={city}
       context={
         area ? (
           <Link href={`/${city.id}/${area.slug}`} className="underline decoration-white/50 underline-offset-4">
@@ -63,14 +68,24 @@ export async function ProjectView({ city, page }: Props) {
           districtName(city, main.district)
         )
       }
-      question={`What's being built at ${main.address}?`}
-      answer={answerFor(main, updated)}
+      question={question}
+      answer={answer}
       action={{
         label: "See it on the map",
         href: viewHref({ city, place: { ...main, label: main.address }, project: main.id }),
       }}
       skyline={<Skyline towers={towers} unit={unit} />}
     >
+      <StructuredData
+        things={pageThings({
+          name: question,
+          description: answer,
+          crumbs: [cityCrumb(city), ...(area ? [areaCrumb(city, area)] : []), pageCrumb(page)],
+          modified: updated,
+          image: `/${city.id}/${page.slug}/opengraph-image`,
+          more: { about: sitePlace(city, main), isBasedOn: main.sourceUrl },
+        })}
+      />
       <PageSection title="The plan">
         <Facts items={facts} />
         {related.length > 0 && (

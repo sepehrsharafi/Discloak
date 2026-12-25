@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findOwner, findLinkedBuildings } from "@/cities/france/owners";
 import { communes } from "@/cities/france/communes";
-import { allAreas, allPages, areaOf, countBuildings, findArea, findPage, latestSync, nearbyProjects, nearestPages, projectPlaces, projectsInArea } from "@/cities/project-store";
+import { allAreas, allPages, allSlugs, areaOf, buildingsByCity, countBuildings, findArea, findPage, findProject, latestSync, nearbyProjects, nearestPages, projectPlaces, projectsInArea, tallestByCity } from "@/cities/project-store";
 import { findLobbying } from "@/cities/toronto/lobbying";
 import type { StoredProject } from "@/cities/types";
 import { knownBuildingPhoto } from "@/photos/known-buildings";
@@ -89,6 +89,28 @@ describe("projects", () => {
     await saveProjects("boston", "2026-12-27T10:00:00.000Z", [project("y", "2 Main Street", { floors: 4 })]);
     expect((await allPages("boston"))[0].main.floors).toBe(4);
     expect(await allPages("seattle")).toHaveLength(3);
+  });
+});
+
+describe("for search engines", () => {
+  it("lists every page, and dates only what changed", async () => {
+    const before = await allSlugs("seattle");
+    expect(before.areas).toEqual(["downtown"]);
+    expect(before.projects.map(({ slug }) => slug)).toEqual(["9-oak-street-seattle", "1-pine-street-seattle", "11-oak-street-seattle"]);
+    await saveProjects("seattle", "2026-12-26T10:00:00.000Z", projects.map((one) => (one.lat === 47.601 ? { ...one, floors: 21 } : one)));
+    const after = await allSlugs("seattle");
+    expect(after.projects[0].changedAt).not.toBe(before.projects[0].changedAt);
+    expect(after.projects.slice(1)).toEqual(before.projects.slice(1));
+  });
+
+  it("knows how much each city is building, and what is tallest", async () => {
+    expect(await buildingsByCity()).toMatchObject({ seattle: await countBuildings("seattle") });
+    expect((await tallestByCity(1)).map(({ main }) => main.address)).toEqual(["9 Oak Street"]);
+  });
+
+  it("finds the page of an open project", async () => {
+    expect(await findProject("seattle", "b")).toMatchObject({ id: "b", pageSlug: "1-pine-street-seattle" });
+    expect(await findProject("seattle", "nope")).toBeNull();
   });
 });
 

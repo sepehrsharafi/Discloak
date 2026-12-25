@@ -4,9 +4,11 @@ import type { City } from "@/cities/types";
 import { DataNote } from "@/components/data-note";
 import { homesText } from "@/lib/describe";
 import { biggestOf } from "@/lib/size";
+import { areaTitle } from "@/lib/place-name";
 import { joinList, plural } from "@/lib/text";
 import { PageSection, PageShell } from "./page-shell";
 import { ProjectLinks } from "./project-links";
+import { areaCrumb, cityCrumb, listOf, pageCrumb, pageThings, StructuredData } from "./structured-data";
 import { Skyline } from "./skyline";
 import { biggestPages } from "./towers";
 
@@ -43,8 +45,12 @@ export function BiggestSkyline({ city, unit, pages }: { city: City } & ReturnTyp
 
 export async function AreaView({ city, area, pages }: { city: City; area: Area; pages: ProjectPage[] }) {
   const { district, parts } = area;
+  const updated = await syncedAt(city.id);
+  const question = `What's being built in ${joinList(parts)}?`;
+  const answer = pagesAnswer(pages, area.buildings);
   return (
     <PageShell
+      city={city}
       context={
         <>
           {/* Some districts are one big neighborhood, or the whole city. */}
@@ -54,14 +60,28 @@ export async function AreaView({ city, area, pages }: { city: City; area: Area; 
           </Link>
         </>
       }
-      question={`What's being built in ${joinList(parts)}?`}
-      answer={pagesAnswer(pages, area.buildings)}
+      question={question}
+      answer={answer}
       skyline={<BiggestSkyline city={city} {...biggestTowers(pages)} />}
     >
+      <StructuredData
+        things={pageThings({
+          type: "CollectionPage",
+          name: question,
+          description: answer,
+          crumbs: [cityCrumb(city), areaCrumb(city, area)],
+          modified: updated,
+          image: `/${city.id}/${area.slug}/opengraph-image`,
+          more: {
+            about: { "@type": "Place", name: areaTitle(city, area), containedInPlace: { "@type": "City", name: city.name } },
+            mainEntity: listOf(pages.map(pageCrumb)),
+          },
+        })}
+      />
       <PageSection title={pages.length < area.buildings ? `${pages.length.toLocaleString("en-US")} of known size` : plural(pages.length, "new building")}>
         <ProjectLinks items={pages.map((page) => ({ page }))} />
       </PageSection>
-      <DataNote city={city} syncedAt={await syncedAt(city.id)} />
+      <DataNote city={city} syncedAt={updated} />
     </PageShell>
   );
 }

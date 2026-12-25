@@ -19,8 +19,20 @@ const accent = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--fon
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: { default: site.homeTitle, template: `%s - ${site.name}` },
-  description: site.tagline,
-  openGraph: { siteName: site.name, type: "website" },
+  description: site.description,
+  applicationName: site.name,
+  openGraph: { siteName: site.name, type: "website", locale: "en_US" },
+  twitter: { card: "summary_large_image" },
+  // Lets Google show the whole share image and as much text as it likes.
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  // An iPhone would take house numbers for phone numbers.
+  formatDetection: { telephone: false, address: false, email: false },
+  appleWebApp: { title: site.name },
+  // Proves to the search engines whose site it is, see .env.example.
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#2a31ff", viewportFit: "cover" };
