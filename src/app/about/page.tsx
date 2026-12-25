@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cities } from "@/cities";
 import { SourceLink } from "@/components/source-link";
-import { PageSection, PageShell } from "@/features/pages/page-shell";
+import { PageSection, PageShell, Text } from "@/features/pages/page-shell";
 import { pageThings, StructuredData } from "@/features/pages/structured-data";
 import { citiesWith, WorldSkyline } from "@/features/pages/world";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -84,6 +84,16 @@ export default function AboutPage() {
             </li>
           ))}
         </ul>
+      </PageSection>
+      <PageSection title="Privacy and legal">
+        <Text>
+          <p>
+            <Link href="/privacy">What {site.name} knows about you</Link>
+          </p>
+          <p>
+            <Link href="/legal">Legal notice</Link>
+          </p>
+        </Text>
       </PageSection>
     </PageShell>
   );

@@ -14,7 +14,7 @@ export async function generateSitemaps() {
 /** Only pages that say something: the city, its neighborhoods and its projects. */
 export default async function sitemap({ id }: { id: Promise<string> }): Promise<MetadataRoute.Sitemap> {
   const city = await id;
-  if (city === GENERAL) return ["/", "/cities", "/about"].map((path) => ({ url: `${site.url}${path}` }));
+  if (city === GENERAL) return ["/", "/cities", "/about", "/privacy", "/legal"].map((path) => ({ url: `${site.url}${path}` }));
 
   const [lastModified, { areas, projects }] = await Promise.all([syncedAt(city), allSlugs(city)]);
   const urlOf = (slug: string) => `${site.url}/${city}/${slug}`;

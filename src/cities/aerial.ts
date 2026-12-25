@@ -23,6 +23,9 @@ function worldwide(): AerialPhoto[] {
 
 const satellite = worldwide();
 
+/** Whose satellite photos those are. */
+export const satelliteProvider = process.env.NEXT_PUBLIC_ARCGIS_KEY ? "Esri" : process.env.NEXT_PUBLIC_TOMTOM_KEY ? "TomTom" : undefined;
+
 /** The city's own photos where it shares recent ones, and otherwise the satellite's. */
 export function aerialOf(city: City): AerialPhoto[] {
   const prefersSatellite = city.photoYears.length === 0 || (city.hasOldPhotosOnly && satellite.length > 0);

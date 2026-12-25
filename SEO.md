@@ -34,7 +34,7 @@ What makes Discloak show up in Google, in AI answers, and as a good-looking link
 3. **Bing Webmaster Tools** (https://www.bing.com/webmasters): import from Search Console, or use `BING_SITE_VERIFICATION`.
 4. **Turn on IndexNow.** On GitHub, under Settings, Secrets and variables, Actions, Variables: add `SITE_URL` with the same address.
 5. **Send `www` and the bare domain to one of the two**, with a permanent redirect at the host.
-6. **Add a legal notice, a privacy page and a way to contact you.** Many countries require it, and Google and AI search trust a site more when they can see who runs it.
+6. **Add a way to contact you** to `/legal` and `/privacy`, which `/about` links to. An email address is enough to start. Many countries require it, and Google and AI search trust a site more when they can see who runs it.
 
 ## After the launch
 

@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { City } from "@/cities/types";
@@ -12,7 +13,8 @@ type Props = {
   question: string;
   answer: string;
   action?: { label: string; href: string };
-  skyline: ReactNode;
+  /** Without one, the page gets to its point sooner. */
+  skyline?: ReactNode;
   children: ReactNode;
 };
 
@@ -21,7 +23,12 @@ export function PageShell({ city, context, question, answer, action, skyline, ch
   return (
     <>
       <header className="bg-cobalt text-white">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-x-12 px-5 md:min-h-[86dvh] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:px-10">
+        <div
+          className={clsx(
+            "mx-auto grid max-w-7xl grid-cols-1 gap-x-12 px-5 md:px-10",
+            skyline && "md:min-h-[86dvh] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]",
+          )}
+        >
           <div className="flex flex-col pt-6 pb-10 md:pt-10 md:pb-16">
             <Link href="/" className="font-display text-title">
               {site.name}
@@ -43,7 +50,7 @@ export function PageShell({ city, context, question, answer, action, skyline, ch
               )}
             </div>
           </div>
-          <div className="h-72 md:h-auto md:pt-24">{skyline}</div>
+          {skyline && <div className="h-72 md:h-auto md:pt-24">{skyline}</div>}
         </div>
       </header>
       <main className="mx-auto max-w-7xl divide-y divide-line px-5 py-4 *:py-10 md:px-10 md:*:py-14">{children}</main>
@@ -56,6 +63,11 @@ export function PageShell({ city, context, question, answer, action, skyline, ch
     </>
   );
 }
+
+/** Running text for a section, a few paragraphs at most. */
+export const Text = ({ children }: { children: ReactNode }) => (
+  <div className="max-w-2xl space-y-4 text-lead text-pretty [&_a]:underline [&_a]:underline-offset-4">{children}</div>
+);
 
 /** A heading on the left, its content on the right. */
 export function PageSection({ title, children }: { title: string; children: ReactNode }) {
