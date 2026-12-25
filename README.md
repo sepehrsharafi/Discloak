@@ -16,7 +16,7 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 
 | Command | What it does |
 |---|---|
-| `npm run sync` | Downloads every city's projects into the database, with a copy in `data/`. `.github/workflows/sync.yml` does it every night. `npm run sync paris` does one city. San Diego takes a few minutes, its file has 270 MB |
+| `npm run sync` | Downloads every city's projects into the database, with a copy in `data/`. `.github/workflows/sync.yml` does it every 2 days. `npm run sync paris` does one city. San Diego takes a few minutes, its file has 270 MB |
 | `npm run db:load` | Puts the copies in `data/` into the database, without downloading anything |
 | `npx tsx src/cities/toronto/sync-lobbying.ts` | Refreshes Toronto's lobbying register. Weekly |
 | `npx tsx src/cities/france/build-owners.ts` | Refreshes the owners in the French cities. Once a year, in autumn |

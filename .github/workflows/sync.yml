@@ -4,7 +4,8 @@ name: Sync
 # DATABASE_URL, and optionally SOCRATA_APP_TOKEN.
 on:
   schedule:
-    - cron: "17 7 * * *"
+    # Every second day, always an odd one. The days further down have to be odd too, or they never come.
+    - cron: "17 7 */2 * *"
   workflow_dispatch:
 
 permissions:
@@ -31,12 +32,12 @@ jobs:
       - run: npm ci
       - name: Projects
         run: npm run sync
-      - name: Toronto's lobbying register, on Mondays
+      - name: Toronto's lobbying register, about once a week
         if: ${{ !cancelled() }}
-        run: if [ "$(date +%u)" = 1 ]; then npx tsx src/cities/toronto/sync-lobbying.ts; fi
+        run: case "$(date +%d)" in 01|09|17|25) npx tsx src/cities/toronto/sync-lobbying.ts;; esac
       - name: Photos, on the first of the month
         if: ${{ !cancelled() }}
         run: if [ "$(date +%d)" = 01 ]; then npm run photos; fi
       - name: Streets, four times a year
         if: ${{ !cancelled() }}
-        run: case "$(date +%m%d)" in 0102|0402|0702|1002) npm run streets;; esac
+        run: case "$(date +%m%d)" in 0103|0403|0703|1003) npm run streets;; esac
