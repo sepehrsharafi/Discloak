@@ -1,0 +1,39 @@
+name: Sync
+
+# Needs two secrets under Settings, Secrets and variables, Actions:
+# DATABASE_URL, and optionally SOCRATA_APP_TOKEN.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+    steps:
+      - name: Check the database address
+        run: test -n "$DATABASE_URL" || { echo "The secret DATABASE_URL is missing"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Projects
+        run: npm run sync
+      - name: Toronto's lobbying register, on Mondays
+        if: ${{ !cancelled() }}
+        run: if [ "$(date +%u)" = 1 ]; then npx tsx src/cities/toronto/sync-lobbying.ts; fi
+      - name: Photos, on the first of the month
+        if: ${{ !cancelled() }}
+        run: if [ "$(date +%d)" = 01 ]; then npm run photos; fi

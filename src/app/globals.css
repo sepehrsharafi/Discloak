@@ -1,0 +1,162 @@
+@import "tailwindcss";
+
+/*
+ * Color has one job each. Blue goes up, orange comes down, pink is the place
+ * you searched, yellow is a building linked to its owner.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-cobalt: #2a31ff;
+  --color-orange: #ff5714;
+  --color-pink: #ff2478;
+  --color-yellow: #ffe21f;
+  /* The same at any hour: shadows, and text on yellow. */
+  --color-midnight: #0c0d2b;
+  /* The start screen before its photo arrives. The same as `shade` in start.tsx, so nothing jumps when it does. */
+  --color-cloak: #120f9e;
+
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-build: build 1.2s var(--ease-glide) both;
+
+  @keyframes build {
+    from {
+      clip-path: inset(100% 0 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+
+  --animate-widen: widen 1.3s var(--ease-glide) both;
+
+  @keyframes widen {
+    from {
+      opacity: 0;
+      font-stretch: 70%;
+    }
+  }
+
+  --animate-rise: rise 1s var(--ease-glide) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
+  }
+
+  --animate-appear: appear 0.18s var(--ease-glide);
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+
+  /*
+   * Every text size there is. The first four do all the reading, the last three
+   * are for one big thing per screen.
+   */
+  --text-*: initial;
+  --text-fine: 0.6875rem;
+  --text-fine--line-height: 1rem;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-lead: 1.1875rem;
+  --text-lead--line-height: 1.625rem;
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.875rem;
+  --text-display: clamp(2.25rem, 4.8vw, 4.25rem);
+  --text-display--line-height: 1.02;
+  --text-year: clamp(4rem, 8.5vw, 7.5rem);
+  --text-year--line-height: 1;
+  --text-hero: min(9vw, 6rem);
+  --text-hero--line-height: 1;
+}
+
+@theme inline {
+  --font-sans: var(--font-brand);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-surface: var(--surface);
+  --color-wash: var(--wash);
+  --color-line: var(--line);
+  --color-rise: var(--rise);
+}
+
+/* Registered, so the whole page can fade from day to night at once. */
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #0c0d2b; }
+@property --quiet { syntax: "<color>"; inherits: true; initial-value: #575a7b; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --wash { syntax: "<color>"; inherits: true; initial-value: #f0f1fb; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #dfe1f2; }
+@property --rise { syntax: "<color>"; inherits: true; initial-value: #2a31ff; }
+
+@layer base {
+  :root {
+    transition-property: --ink, --quiet, --surface, --wash, --line, --rise;
+    transition-duration: 0.7s;
+    transition-timing-function: var(--ease-glide);
+  }
+
+  :root[data-night] {
+    --ink: #fff;
+    --quiet: #aeb0e0;
+    --surface: #14123c;
+    --wash: #211e58;
+    --line: #322e75;
+    --rise: #8f94ff;
+  }
+
+  body {
+    @apply bg-surface text-body text-ink antialiased;
+  }
+
+  button:not(:disabled),
+  [role="option"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-pink);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-yellow);
+    color: var(--color-midnight);
+  }
+}
+
+/* Round, tight letters for headlines, names and big numbers. */
+@utility font-display {
+  font-variation-settings: "ROND" 100;
+  font-stretch: 108%;
+  font-weight: 640;
+  letter-spacing: -0.03em;
+}
+
+/*
+ * Scrolls without a scrollbar, which would push the content out of line. The
+ * last line fades out instead, to show that there is more.
+ */
+@utility scroll-quiet {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to top, transparent, #000 1.75rem);
+}
+
+/* Controls that float over the map and the photos. */
+@utility glass {
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
+  backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--surface) 60%, transparent),
+    0 12px 40px -12px rgb(12 13 43 / 0.28);
+}
