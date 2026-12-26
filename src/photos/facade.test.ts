@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Building } from "@/cities/france/buildings";
-import type { Geometry, Polygon } from "@/cities/france/shapes";
+import type { Geometry, Polygon } from "@/cities/shared/shapes";
 import { aimAt, bearingTo, buildingAt } from "./facade";
 
 const origin = { lat: 45.75, lon: 4.85 };

@@ -1,6 +1,6 @@
-import { SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { SEARCH_TIMEOUT } from "../shared/ask-again";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
-import { datasets, newOrleans, text } from "./open-data";
+import { datasets, newOrleans, quoted } from "./open-data";
 
 type Row = { addrnum?: string; fullname?: string; the_geom?: { coordinates: [lon: number, lat: number] } };
 
@@ -16,9 +16,9 @@ async function fetchListed(where: string, limit: number): Promise<Listed[]> {
 
 /** The street is one text here, with or without a direction in front: "S Rampart Street". */
 const spellings = (name: string) =>
-  ["", "_ ", "__ "].map((direction) => `upper(fullname) like ${text(`${direction}${name}%`)}`);
+  ["", "_ ", "__ "].map((direction) => `upper(fullname) like ${quoted(`${direction}${name}%`)}`);
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "New Orleans",
   find: ({ houseNumber, names }) => fetchListed(`addrnum='${houseNumber}' and (${names.flatMap(spellings).join(" or ")})`, 100),
   around: ({ lat, lon }) => fetchListed(`within_circle(the_geom, ${lat}, ${lon}, ${CLOSE_ENOUGH})`, 1000),

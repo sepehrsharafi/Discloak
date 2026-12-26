@@ -1,4 +1,5 @@
 import { streetAddress } from "@/lib/address";
+import { cities } from "..";
 
 /** The short forms that six cities use for the same types of street. */
 const TYPES: Record<string, string> = {
@@ -67,8 +68,15 @@ export function plainWord(word: string) {
 
 const wordsOf = (text: string) => text.toUpperCase().replace(/['’.]/g, "").split(/[^\p{L}\p{N}/-]+/u).filter(Boolean);
 
-const CITY =
-  /[\s,]+(?:los angeles|san francisco|san diego|chicago|boston|miami|seattle|philadelphia|washington|austin|dallas|fort worth|san antonio|arlington|denver|nashville|columbus|cleveland|cincinnati|las vegas|raleigh|minneapolis|mesa|new orleans|pittsburgh|milwaukee|san jose|orlando|norfolk|buffalo)(?:[\s,]+(?:ca|california|il|illinois|ma|massachusetts|fl|florida|wa|pa|pennsylvania|d\.?c\.?|tx|texas|co|colorado|tn|tennessee|oh|ohio|nv|nevada|nc|north carolina|mn|minnesota|az|arizona|la|louisiana|wi|wisconsin|va|virginia|ny|new york))?(?:[\s,]+\d{5}(?:-\d{4})?)?$/i;
+/** How people write the states that our cities are in. */
+const STATES: Record<string, string> = {
+  AZ: "az|arizona", CA: "ca|california", CO: "co|colorado", DC: "d\\.?c\\.?", FL: "fl|florida", IL: "il|illinois", LA: "la|louisiana",
+  MA: "ma|massachusetts", MN: "mn|minnesota", NC: "nc|north carolina", NV: "nv|nevada", NY: "ny|new york", OH: "oh|ohio",
+  PA: "pa|pennsylvania", TN: "tn|tennessee", TX: "tx|texas", VA: "va|virginia", WA: "wa", WI: "wi|wisconsin",
+};
+const american = cities.filter(({ state }) => state);
+const states = [...new Set(american.map(({ state }) => STATES[state!] ?? state))].join("|");
+const CITY = new RegExp(`[\\s,]+(?:${american.map(({ name }) => name).join("|")})(?:[\\s,]+(?:${states}))?(?:[\\s,]+\\d{5}(?:-\\d{4})?)?$`, "i");
 
 /** "100 Main St Boston MA 02135" without the city, but "1200 W Chicago" is on its way to Chicago Avenue. */
 export function withoutCity(query: string) {
@@ -83,7 +91,11 @@ export type TypedAddress = {
   names: string[];
 };
 
-const suffixOf = (number: number) => (/1[1-3]$/.test(String(number)) ? "TH" : (["TH", "ST", "ND", "RD"][number % 10] ?? "TH"));
+/** "5TH" and, for the first ten, "FIFTH". */
+export function ordinalsOf(number: number) {
+  const suffix = /1[1-3]$/.test(String(number)) ? "TH" : (["TH", "ST", "ND", "RD"][number % 10] ?? "TH");
+  return [`${number}${suffix}`, ...(ORDINALS[number - 1] ? [ORDINALS[number - 1]] : [])];
+}
 
 /** Null until there is a house number and the start of a street. */
 export function readTypedAddress(typed: string): TypedAddress | null {
@@ -102,9 +114,9 @@ export function readTypedAddress(typed: string): TypedAddress | null {
   if (!(number > 0)) return { houseNumber, names: [words.join(" ")] };
   const rest = words.slice(1).map((word) => ` ${word}`).join("");
   const isComplete = /\D/.test(words[0]) || street.length > start + 1;
-  const spelling = isComplete ? `${number}${suffixOf(number)}` : String(number);
-  const names = [spelling, spelling.padStart(isComplete ? 4 : 2, "0"), isComplete && ORDINALS[number - 1]];
-  return { houseNumber, names: [...new Set(names.filter((name) => name).map((name) => name + rest))] };
+  const [spelling, ...inWords] = isComplete ? ordinalsOf(number) : [String(number)];
+  const names = [spelling, spelling.padStart(isComplete ? 4 : 2, "0"), ...inWords];
+  return { houseNumber, names: [...new Set(names.map((name) => name + rest))] };
 }
 
 /** Whether an address is on the street that was typed. Its last word may be half-typed. */

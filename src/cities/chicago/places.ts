@@ -1,6 +1,6 @@
-import { SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { SEARCH_TIMEOUT } from "../shared/ask-again";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
-import { cookCounty, datasets, text } from "./open-data";
+import { cookCounty, datasets, quoted } from "./open-data";
 
 type Row = Partial<Record<"st_predir" | "st_name" | "st_postyp" | "st_posdir" | "pin", string>> & {
   add_number: string;
@@ -24,9 +24,9 @@ async function fetchListed(where: string, limit: number): Promise<Listed[]> {
   );
 }
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "Chicago",
   find: ({ houseNumber, names }) =>
-    fetchListed(`add_number='${houseNumber}' and (${names.map((name) => `st_name like ${text(`${name}%`)}`).join(" or ")})`, 100),
+    fetchListed(`add_number='${houseNumber}' and (${names.map((name) => `st_name like ${quoted(`${name}%`)}`).join(" or ")})`, 100),
   around: ({ lat, lon }) => fetchListed(`within_circle(the_geom, ${lat}, ${lon}, ${CLOSE_ENOUGH})`, 1000),
 });

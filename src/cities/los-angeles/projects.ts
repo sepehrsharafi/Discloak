@@ -1,12 +1,10 @@
-import { day, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
+import { day, MONTHS_READ, monthsAgo, positive, sumKnown } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
+import { onePerSite, toFiling } from "../united-states/sites";
 import { datasets, losAngeles } from "./open-data";
 
-/** Older applications are mostly abandoned or long finished. */
-const SUBMITTED_SINCE = "2022-01-01";
 /** An application runs out when nothing happens for this long. */
 const MONTHS_WITHOUT_NEWS = 24;
 const MAJOR_CONVERSION_HOMES = 5;
@@ -98,35 +96,30 @@ const UNIT =
 export const siteAddress = (recorded = "") =>
   addressFromLine(recorded.replace(/^(\d+)(?:-\1)?(?: \d\/\d)?(?:-(?:\d+ )?\d\/\d)? /, "$1 ").replace(UNIT, "$1"));
 
-export function toFiling(row: Row): Filing | null {
+export function readPermit(row: Row) {
   const kind = kindOf(row);
   const stage = stageOf(row);
-  const address = siteAddress(row.primary_address);
-  const [lat, lon] = [Number(row.lat), Number(row.lon)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
   if (isSupplement(row) && (stage === "proposed" || stage === "plans_approved")) return null;
-  return {
-    keys: [address, basePermit(row.permit_nbr)],
-    project: {
-      id: row.permit_nbr,
-      kind,
-      stage,
-      address,
-      district: "Los Angeles",
-      floors: kind === "new_building" ? floorsIn(row.work_desc ?? "") : undefined,
-      homes: kind === "demolition" ? undefined : homesOf(row),
-      filedOn: day(row.submitted_date),
-      permittedOn: day(row.issue_date),
-      area: areaOf(row.cpa),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    keys: [basePermit(row.permit_nbr)],
+    id: row.permit_nbr,
+    kind,
+    stage,
+    address: siteAddress(row.primary_address),
+    spot: { lat: Number(row.lat), lon: Number(row.lon) },
+    district: "Los Angeles",
+    floors: kind === "new_building" ? floorsIn(row.work_desc ?? "") : undefined,
+    homes: homesOf(row),
+    filedOn: day(row.submitted_date),
+    permittedOn: day(row.issue_date),
+    area: areaOf(row.cpa),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await losAngeles.fetchAllRows<Row>(datasets.permits, {
     select: COLUMNS.join(","),
-    where: `submitted_date >= '${SUBMITTED_SINCE}' and (permit_type in ('Bldg-New', 'Bldg-Demolition') or (permit_type in ('Bldg-Alter/Repair', 'Bldg-Addition') and du_changed::number >= ${MAJOR_CONVERSION_HOMES}))`,
+    where: `submitted_date >= '${monthsAgo(MONTHS_READ)}' and (permit_type in ('Bldg-New', 'Bldg-Demolition') or (permit_type in ('Bldg-Alter/Repair', 'Bldg-Addition') and du_changed::number >= ${MAJOR_CONVERSION_HOMES}))`,
   });
-  return onePerSite(rows.flatMap((row) => toFiling(row) ?? []));
+  return onePerSite(rows.flatMap((row) => readPermit(row) ?? []));
 }

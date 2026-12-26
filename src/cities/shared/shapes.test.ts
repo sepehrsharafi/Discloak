@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parcelAt, type Parcel } from "./parcels";
+import { parcelAt, type Parcel } from "../france/parcels";
 import { contains, distanceToShape, middleOf, type Geometry, type Polygon } from "./shapes";
 
 const square = (west: number, south: number, size: number): Polygon[number] => [

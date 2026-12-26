@@ -4,6 +4,7 @@ export const nashville: City = {
   id: "nashville",
   name: "Nashville",
   country: "United States",
+  state: "TN",
   timeZone: "America/Chicago",
   center: { lat: 36.1627, lon: -86.7816 },
   bounds: { south: 35.96, west: -87.06, north: 36.41, east: -86.51 },

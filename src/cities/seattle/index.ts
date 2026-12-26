@@ -12,6 +12,7 @@ export const seattle: City = {
   id: "seattle",
   name: "Seattle",
   country: "United States",
+  state: "WA",
   timeZone: "America/Los_Angeles",
   center: { lat: 47.6085, lon: -122.3355 },
   bounds: { south: 47.49, west: -122.44, north: 47.735, east: -122.235 },

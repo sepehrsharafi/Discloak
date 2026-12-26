@@ -1,11 +1,10 @@
 import { properAddress, properCase } from "../canada-west/addresses";
-import { floorsIn, homesIn, withDigits } from "../canada-west/descriptions";
-import { day, earliest, groupBySharedKeys, largest, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
+import { floorsIn, homesIn, withDigits } from "../shared/descriptions";
+import { day, earliest, groupBySharedKeys, largest, MONTHS_READ, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
 import { siteAddress } from "./addresses";
-import { datasets, edmonton, text } from "./open-data";
+import { datasets, edmonton, quoted } from "./open-data";
 
-const ISSUED_SINCE = "2022-01-01";
 const MONTHS_FINISHED_SHOWN = 12;
 /** An approved development permit without a building permit by then was given up. */
 const MONTHS_APPROVAL_SHOWN = 24;
@@ -294,7 +293,7 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   const [buildingRows, developmentRows, addressPoints] = await Promise.all([
     edmonton.fetchAllRows<BuildingRow>(datasets.buildingPermits, {
       select: BUILDING_COLUMNS.join(","),
-      where: `issue_date >= '${ISSUED_SINCE}' and (job_category in (${text(HOUSES)}, 'Commercial Final') or upper(job_description) like '%DEMOLISH%')`,
+      where: `issue_date >= '${monthsAgo(MONTHS_READ)}' and (job_category in (${quoted(HOUSES)}, 'Commercial Final') or upper(job_description) like '%DEMOLISH%')`,
     }),
     edmonton.fetchAllRows<DevelopmentRow>(datasets.developmentPermits, {
       select: DEVELOPMENT_COLUMNS.join(","),

@@ -1,5 +1,7 @@
 import { request } from "./request";
 
+export { quoted } from "./sql";
+
 /** Toronto, Montréal and a few American cities publish through CKAN. */
 
 const PAGE_SIZE = 32_000;
@@ -8,6 +10,7 @@ export const portals = {
   // Not a slip: open.toronto.ca itself loads its data and downloads from this address, and has none of its own.
   toronto: "https://ckan0.cf.opendata.inter.prod-toronto.ca",
   montreal: "https://donnees.montreal.ca",
+  boston: "https://data.boston.gov",
   sanAntonio: "https://data.sanantonio.gov",
   pittsburgh: "https://data.wprdc.org",
 } as const;
@@ -47,11 +50,8 @@ export async function fetchRecords<Row>(portal: Portal, resource: string, query:
   }
 }
 
-/** Montréal also answers SQL. Toronto has it switched off. */
-export const fetchSql = <Row>(sql: string, timeout?: number) => call<Row>("montreal", "datastore_search_sql", { sql }, timeout);
-
-/** A quoted SQL string. */
-export const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+/** Some portals also answer SQL. Toronto has it switched off. */
+export const fetchSql = <Row>(portal: Portal, sql: string, timeout?: number) => call<Row>(portal, "datastore_search_sql", { sql }, timeout);
 
 /**
  * A public link to one of Toronto's records, limited to the columns named. The

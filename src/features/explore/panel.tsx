@@ -5,7 +5,7 @@ import { animate, AnimatePresence, motion, useDragControls, useIsPresent, useMot
 import { type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { glide } from "@/lib/motion";
 import { useWideScreen } from "@/lib/use-media";
-import type { Arrival } from "./journey";
+import type { Arrival } from "@/lib/journey";
 import { GripBar, gripStrip, useSheetGrip } from "./sheet-grip";
 
 type SheetStop = "peek" | "half" | "full";

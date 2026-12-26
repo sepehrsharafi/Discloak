@@ -1,11 +1,11 @@
 import { boundsAround, distanceBetween } from "@/lib/geo";
-import { askAgain, firstFound, SEARCH_TIMEOUT } from "../canada-east/ask-again";
-import { searchTyped } from "../canada-east/typed-address";
+import { askAgain, firstFound, SEARCH_TIMEOUT } from "../shared/ask-again";
+import { searchTyped } from "../shared/typed-address";
 import { hasTypedStreetType, properAddress, readTypedAddress } from "../canada-west/addresses";
 import { addressAt, locateAddress } from "../canada-west/locator";
 import type { LatLon, Place } from "../types";
 import { officialStreet } from "./addresses";
-import { datasets, edmonton, text } from "./open-data";
+import { datasets, edmonton, quoted } from "./open-data";
 
 const LOCATOR = "https://gis.edmonton.ca/site1/rest/services/Geocoder/CoE_Address_Locator/GeocodeServer";
 /** A click farther than this from any address was not meant for one. */
@@ -34,9 +34,9 @@ async function findAddresses(typed: string): Promise<Place[]> {
   const address = officialStreet(typed);
   const { houseNumber, streets } = readTypedAddress(address, (fullName) => fullName);
   if (!houseNumber || streets.length === 0) return [];
-  const onStreet = streets.map((street) => `street_name like ${text(`${street}%`)}`).join(" or ");
+  const onStreet = streets.map((street) => `street_name like ${quoted(`${street}%`)}`).join(" or ");
   return firstFound(
-    () => fetchListed(`house_number=${text(houseNumber)} and (${onStreet})`, 8),
+    () => fetchListed(`house_number=${quoted(houseNumber)} and (${onStreet})`, 8),
     // The list misses some large sites, mostly downtown, and can take ten seconds on a bad day.
     async () =>
       (await locateAddress(LOCATOR, address))
@@ -46,9 +46,9 @@ async function findAddresses(typed: string): Promise<Place[]> {
   );
 }
 
-export const fetchPlaces = (query: string) => searchTyped(query, findAddresses);
+export const searchPlaces = (query: string) => searchTyped(query, findAddresses);
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const nearest = await askAgain(
     async () => {
       const found = await addressAt(LOCATOR, point);

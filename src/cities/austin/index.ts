@@ -4,6 +4,7 @@ export const austin: City = {
   id: "austin",
   name: "Austin",
   country: "United States",
+  state: "TX",
   timeZone: "America/Chicago",
   center: { lat: 30.2672, lon: -97.7431 },
   bounds: { south: 30.09, west: -97.94, north: 30.52, east: -97.53 },

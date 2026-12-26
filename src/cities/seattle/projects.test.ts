@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isNewBuilding, kindOfPermit, projectSourceUrl, stageOfLandUse, stageOfPermit, toFiling } from "./projects";
+import { isNewBuilding, kindOfPermit, projectSourceUrl, stageOfLandUse, stageOfPermit, readPermit } from "./projects";
 
 it("follows the permit", () => {
   const tooOld = "2023-12-25";
@@ -37,8 +37,8 @@ it("reads a permit", () => {
     permitnum: "7083829-CN", statuscurrent: "Issued", permittypemapped: "Building", permittypedesc: "New", housingunitsadded: "1.0",
     originaladdress1: "3843 B CARR PL N", applieddate: "2025-06-01", issueddate: "2026-01-01", latitude: "47.65", longitude: "-122.34",
   };
-  expect(toFiling(row, false)?.project).toMatchObject({ address: "3843B Carr Place North", homes: 1, permittedOn: "2026-01-01" });
-  expect(toFiling({ ...row, originaladdress1: "2213 E YESLER WAY" }, false)?.project.address).toBe("2213 East Yesler Way");
+  expect(readPermit(row, false)?.project).toMatchObject({ address: "3843B Carr Place North", homes: 1, permittedOn: "2026-01-01" });
+  expect(readPermit({ ...row, originaladdress1: "2213 E YESLER WAY" }, false)?.project.address).toBe("2213 East Yesler Way");
 });
 
 it("links to the table a record is in", () => {

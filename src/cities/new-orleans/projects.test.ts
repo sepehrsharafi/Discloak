@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   numstring: "26-10001-NEWC", type: "New Construction", currentstatus: "Permit Issued", address: "2122-2124 Pauger St", landuse: "Two-Family",
@@ -8,7 +8,7 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({ address: "2122-2124 Pauger Street", homes: 2, floors: 2, permittedOn: "2026-03-01" });
+  expect(readPermit(row)?.project).toMatchObject({ address: "2122-2124 Pauger Street", homes: 2, floors: 2, permittedOn: "2026-03-01" });
 });
 
 it("follows the status", () => {

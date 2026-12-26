@@ -1,5 +1,5 @@
 import type { LinkedBuildings, Owner } from "../types";
-import { centerOf, downloadLayer, findInLayer, quoted, recordPage } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, findInLayer, quoted, recordPage } from "../shared/arcgis";
 import { linkedByName, ownerFrom } from "../united-states/owners";
 import { lotIdOf, PROPERTIES, recordedLot } from "./open-data";
 

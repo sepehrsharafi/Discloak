@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { Icon } from "@/components/icon";
 import { easeGlide } from "@/lib/motion";
-import type { Point } from "./guide";
+import type { Point } from "@/lib/journey";
 import type { Story } from "./stories";
 
 type Props = { story: Story; /** Whether to name the owner already. */ behind: boolean; at: Point; onOpen: () => void };

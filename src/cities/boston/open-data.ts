@@ -1,6 +1,5 @@
-import { request } from "../canada-east/request";
+import { fetchSql } from "../shared/ckan";
 
-const PORTAL = "https://data.boston.gov/api/3/action";
 const PAGE_SIZE = 32_000;
 
 /** Tables on the city's data portal. */
@@ -17,29 +16,15 @@ export const tables = {
 /** Every address in the city, with one entry per apartment. */
 export const ADDRESSES = "https://gisportal.boston.gov/arcgis/rest/services/SAM/Live_SAM_Address/FeatureServer/0";
 
-export async function fetchSql<Row>(sql: string, timeout = 60_000): Promise<Row[]> {
-  const response = await request(`${PORTAL}/datastore_search_sql?${new URLSearchParams({ sql })}`, { timeout });
-  const { result } = (await response.json()) as { result: { records: Row[] } };
-  return result.records;
-}
-
 /** Every row that matches, page by page. */
 export async function fetchTable<Row>(table: string, columns: readonly string[], where: string): Promise<Row[]> {
   const rows: Row[] = [];
   for (;;) {
     const page = await fetchSql<Row>(
+      "boston",
       `SELECT ${columns.map((column) => `"${column}"`).join(",")} FROM "${table}" WHERE ${where} ORDER BY "_id" LIMIT ${PAGE_SIZE} OFFSET ${rows.length}`,
     );
     rows.push(...page);
     if (page.length < PAGE_SIZE) return rows;
   }
-}
-
-/** A quoted SQL string. */
-export const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-
-/** The public record of one permit, limited to columns without names. */
-export function recordUrl(table: string, match: Record<string, string>, fields: readonly string[]) {
-  const params = new URLSearchParams({ resource_id: table, filters: JSON.stringify(match), fields: fields.join(",") });
-  return `${PORTAL}/datastore_search?${params}`;
 }

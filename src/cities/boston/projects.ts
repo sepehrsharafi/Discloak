@@ -1,13 +1,12 @@
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
+import { recordUrl } from "../shared/ckan";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
-import { fetchTable, recordUrl, tables } from "./open-data";
+import { onePerSite, toFiling } from "../united-states/sites";
+import { fetchTable, tables } from "./open-data";
 import { lotIdOf } from "./owners";
 
-/** Older permits are rarely closed, even when the building has long been there. */
-const ISSUED_SINCE = "2022-01-01";
 /** A project the board approved long ago and nobody started is not coming soon. */
 const MONTHS_WITHOUT_NEWS = 60;
 
@@ -29,7 +28,7 @@ const CERTIFICATE = "Certificate of Occupancy";
 
 /** Permits have numbers such as "ERT1777184". Everything else is the last part of a web address. */
 export const projectSourceUrl = ({ id }: Pick<StoredProject, "id">) =>
-  /^[A-Z]+\d+$/.test(id) ? recordUrl(tables.permits, { permitnumber: id }, LINKED_COLUMNS) : PROJECT_PAGES + id;
+  /^[A-Z]+\d+$/.test(id) ? recordUrl("boston", tables.permits, { permitnumber: id }, LINKED_COLUMNS) : PROJECT_PAGES + id;
 
 const PART_OF_A_BUILDING = /\b(?:garage|shed|interior|partial|chimney|porch|deck|storage tank|pool|canopy|selective)\b/i;
 const WHOLE_BUILDING = /\b(?:house|dwelling|famil(?:y|ies)|residence|(?:entire|existing|stor(?:y|ies)|whole) (?:\w+ )?(?:building|structure))\b/i;
@@ -54,57 +53,47 @@ export function isoDay(date?: string | null) {
 }
 
 /** Downtown the records only say "Boston". */
-const areaOf = (neighborhood: string | null) => (neighborhood && neighborhood !== "Boston" ? [neighborhood] : undefined);
+const neighborhoodOf = (recorded: string | null) => (recorded === "Boston" ? undefined : recorded);
 const spotKey = (row: Pick<PermitRow, "property_id">) => `spot ${row.property_id}`;
 
-export function fromPermit(row: PermitRow, movedInOn?: string): Filing | null {
-  const kind = kindOfPermit(row);
-  const address = addressFromLine(row.address ?? "");
-  const [lat, lon] = [Number(row.y_latitude), Number(row.x_longitude)];
-  if (!kind || !address || !row.permitnumber || !lat || !lon) return null;
+export function fromPermit(row: PermitRow, movedInOn?: string) {
   const issued = day(row.issued_date);
   const isDone = row.status === "Closed" || (movedInOn !== undefined && movedInOn >= (issued ?? ""));
   const work = row.comments ?? "";
-  return {
-    keys: [`${address} ${row.city}`, spotKey(row)],
-    project: {
-      id: row.permitnumber,
-      kind,
-      stage: isDone ? "finished" : row.status === "Stop Work" ? "on_hold" : "approved_to_build",
-      address,
-      district: row.city ?? "Boston",
-      lotId: lotIdOf(row.parcel_id),
-      floors: kind === "new_building" ? floorsIn(work) : undefined,
-      homes: kind === "new_building" ? homesIn(work) : undefined,
-      permittedOn: isDone ? (movedInOn ?? issued) : issued,
-      area: areaOf(row.city),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  if (!row.permitnumber) return null;
+  return toFiling({
+    keys: [spotKey(row)],
+    id: row.permitnumber,
+    kind: kindOfPermit(row),
+    stage: isDone ? "finished" : row.status === "Stop Work" ? "on_hold" : "approved_to_build",
+    address: addressFromLine(row.address ?? ""),
+    spot: { lat: Number(row.y_latitude), lon: Number(row.x_longitude) },
+    district: row.city ?? "Boston",
+    lotId: lotIdOf(row.parcel_id),
+    floors: floorsIn(work),
+    homes: homesIn(work),
+    permittedOn: isDone ? (movedInOn ?? issued) : issued,
+    neighborhood: neighborhoodOf(row.city),
+  });
 }
 
-export function fromDevelopment(row: DevelopmentRow, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)): Filing | null {
-  const stage = stageOfDevelopment(row);
-  const address = addressFromLine([row.project_street_number, row.project_street_name, row.project_street_suffix].filter(Boolean).join(" "));
+export function fromDevelopment(row: DevelopmentRow, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)) {
   const id = row.website_url?.toLowerCase().replace(/\/+$/, "").split("/development-projects/")[1];
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
   const [filed, approved] = [isoDay(row.last_filed_date), isoDay(row.last_board_approved_date)];
-  if (!stage || !address || !id || !lat || !lon || [filed ?? "", approved ?? ""].sort()[1] < tooOld) return null;
-  return {
-    keys: [`${address} ${row.neighborhood}`, ...(row.sam_ids?.split(",") ?? []).map((spot) => `spot ${spot.trim()}`)],
-    project: {
-      id,
-      kind: "new_building",
-      stage,
-      address,
-      district: row.neighborhood ?? "Boston",
-      floors: floorsIn(row.description ?? ""),
-      homes: positive(row.total_residential_units),
-      filedOn: filed,
-      area: areaOf(row.neighborhood),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  if (!id || [filed ?? "", approved ?? ""].sort()[1] < tooOld) return null;
+  return toFiling({
+    keys: row.sam_ids?.split(",").map((spot) => `spot ${spot.trim()}`),
+    id,
+    kind: "new_building",
+    stage: stageOfDevelopment(row),
+    address: addressFromLine([row.project_street_number, row.project_street_name, row.project_street_suffix].filter(Boolean).join(" ")),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: row.neighborhood ?? "Boston",
+    floors: floorsIn(row.description ?? ""),
+    homes: positive(row.total_residential_units),
+    filedOn: filed,
+    neighborhood: neighborhoodOf(row.neighborhood),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -112,7 +101,7 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     fetchTable<PermitRow>(
       tables.permits,
       PERMIT_COLUMNS,
-      `"issued_date">='${ISSUED_SINCE}' AND "worktype" IN ('ERECT','NEWCON','RAZE') AND "permittypedescr" IN ('Erect/New Construction','Foundation Permit','Short Form Bldg Permit','${CERTIFICATE}')`,
+      `"issued_date">='${monthsAgo(MONTHS_READ)}' AND "worktype" IN ('ERECT','NEWCON','RAZE') AND "permittypedescr" IN ('Erect/New Construction','Foundation Permit','Short Form Bldg Permit','${CERTIFICATE}')`,
     ),
     fetchTable<DevelopmentRow>(tables.developments, DEVELOPMENT_COLUMNS, `"project_status"<>'Construction Complete'`),
   ]);

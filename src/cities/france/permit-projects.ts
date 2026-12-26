@@ -1,9 +1,10 @@
+import { roundedPoint } from "../records";
 import type { LatLon, StoredProject } from "../types";
 import { labelOf, type Address } from "./addresses";
-import { districtFromPostcode, districtName, roundPoint, type Commune } from "./communes";
-import { addressOnLot, downloadGazetteer, quarterAt, type Gazetteer } from "./gazetteer";
+import { districtFromPostcode, districtName, type Commune } from "./communes";
+import { addressOnLot, downloadGazetteer, type Gazetteer } from "./gazetteer";
 import type { Parcel } from "./parcels";
-import { distanceToShape, middleOf } from "./shapes";
+import { distanceToShape, middleOf, nameAt } from "../shared/shapes";
 import { downloadPermits, kindOf, likelyFloors, stageOf, type Permit } from "./sitadel";
 import { addressLine, parseHouseNumber, tidyStreet } from "./streets";
 
@@ -29,15 +30,15 @@ export function namedParcel(candidates: Parcel[], houses: LatLon[] = []): Parcel
 
 /** Puts a permit on the map: by its address, or else by its parcel. Null when neither is known. */
 export function locate(gazetteer: Gazetteer, spot: Spot): Location | null {
-  const { commune, addresses, parcels } = gazetteer;
+  const { commune, addresses, parcels, quarters } = gazetteer;
   const houses = addresses.onStreet(spot.district, spot.street);
   const parcel = namedParcel(parcels.named(spot.district, spot.section, spot.lot), houses);
   const place = placeOf(gazetteer, spot, parcel, houses);
   const district = districtName(commune, spot.district);
   if (!place || !district) return null;
-  const area = quarterAt(gazetteer, place);
+  const area = nameAt(quarters, place);
   const lotId = parcel && distanceToShape(parcel.shape, place) <= SAME_PLACE ? parcel.id : parcels.at(place)?.id;
-  return { ...roundPoint(place), address: place.label, district, area: area ? [area] : undefined, lotId };
+  return { ...roundedPoint(place.lat, place.lon), address: place.label, district, area: area ? [area] : undefined, lotId };
 }
 
 function placeOf(gazetteer: Gazetteer, spot: Spot, parcel: Parcel | null, houses?: Address[]): (LatLon & { label: string }) | null {

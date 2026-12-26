@@ -1,17 +1,17 @@
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
-import { day, largest, monthsAgo, positive, roundedPoint } from "../records";
+import { day, largest, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
-import { readCsv } from "./csv";
+import { type Filing, onePerSite, toFiling } from "../united-states/sites";
+import { readCsv } from "../shared/csv";
 
 /** Every permit that is still open. A quarter of a gigabyte, because the city offers no smaller selection. */
 const OPEN_PERMITS = "https://seshat.datasd.org/development_permits/approvals_active_datasd.csv";
 const LONGEST_DOWNLOAD = 30 * 60_000;
 
-const CREATED_SINCE = "2021-07-01";
+const MONTHS_CREATED = 66;
 /** Applications stay open in the records long after anyone worked on them. */
 const MONTHS_PROPOSED_SHOWN = 36;
 const MAJOR_CONVERSION_HOMES = 5;
@@ -78,28 +78,20 @@ export function homesOf({ JOB_BC_CODE_DESCRIPTION: use, APPROVAL_SCOPE: scope }:
   return /^Two family/i.test(use) ? 2 : undefined;
 }
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = addressFromLine(row.GIS_ADDRESS.split(",")[0].replace(/\[.*|\(SB\) ?/gi, ""));
-  const [lat, lon] = [Number(row.GIS_LATITUDE), Number(row.GIS_LONGITUDE)];
-  if (!kind || !stage || !address || !lat || !lon || /^test\b/i.test(row.PROJECT_TITLE)) return null;
-  const isDemolition = kind === "demolition";
-  return {
-    keys: [address],
-    project: {
-      id: row.APPROVAL_ID,
-      kind,
-      stage,
-      address,
-      district: "San Diego",
-      floors: isDemolition ? undefined : largest([positive(row.APPROVAL_STORIES), floorsIn(row.APPROVAL_SCOPE)]),
-      homes: isDemolition ? undefined : homesOf(row),
-      filedOn: day(row.APPROVAL_CREATE_DATE),
-      permittedOn: day(row.APPROVAL_ISSUE_DATE),
-      ...roundedPoint(lat, lon),
-    },
-  };
+export function readPermit(row: Row) {
+  if (/^test\b/i.test(row.PROJECT_TITLE)) return null;
+  return toFiling({
+    id: row.APPROVAL_ID,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: addressFromLine(row.GIS_ADDRESS.split(",")[0].replace(/\[.*|\(SB\) ?/gi, "")),
+    spot: { lat: Number(row.GIS_LATITUDE), lon: Number(row.GIS_LONGITUDE) },
+    district: "San Diego",
+    floors: largest([positive(row.APPROVAL_STORIES), floorsIn(row.APPROVAL_SCOPE)]),
+    homes: homesOf(row),
+    filedOn: day(row.APPROVAL_CREATE_DATE),
+    permittedOn: day(row.APPROVAL_ISSUE_DATE),
+  });
 }
 
 const PERMIT_FOR_A_BUILDING = /^(?:Combination )?Building Permit$|Demolition/;
@@ -108,8 +100,8 @@ const PERMIT_FOR_A_BUILDING = /^(?:Combination )?Building Permit$|Demolition/;
 export async function readPermits(chunks: AsyncIterable<string>): Promise<StoredProject[]> {
   const filings: Filing[] = [];
   for await (const row of readCsv(chunks)) {
-    if (!PERMIT_FOR_A_BUILDING.test(row.APPROVAL_TYPE) || row.APPROVAL_CREATE_DATE < CREATED_SINCE) continue;
-    const filing = toFiling(row as Row);
+    if (!PERMIT_FOR_A_BUILDING.test(row.APPROVAL_TYPE) || row.APPROVAL_CREATE_DATE < monthsAgo(MONTHS_CREATED)) continue;
+    const filing = readPermit(row as Row);
     if (filing) filings.push(filing);
   }
   return onePerSite(filings);

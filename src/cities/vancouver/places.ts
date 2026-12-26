@@ -1,5 +1,5 @@
-import { askAgain, SEARCH_TIMEOUT } from "../canada-east/ask-again";
-import { searchTyped } from "../canada-east/typed-address";
+import { askAgain, SEARCH_TIMEOUT } from "../shared/ask-again";
+import { searchTyped } from "../shared/typed-address";
 import { distanceBetween } from "@/lib/geo";
 import type { LatLon, Place } from "../types";
 import { type AddressRow, vancouverAddress } from "./addresses";
@@ -43,9 +43,9 @@ async function findAddresses(typed: string): Promise<Place[]> {
     }));
 }
 
-export const fetchPlaces = (query: string) => searchTyped(query, findAddresses);
+export const searchPlaces = (query: string) => searchTyped(query, findAddresses);
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const spot = `geom'POINT(${point.lon} ${point.lat})'`;
   const query = {
     select: "civic_number,std_street,geo_point_2d",

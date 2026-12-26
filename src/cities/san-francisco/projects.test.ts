@@ -45,7 +45,7 @@ it("places a plan on its piece of land and ties it to its permits", () => {
     block: "4224", lot: "098", open_date: "2025-12-22", close_date: "2026-05-01", building_permits: "202609097830", number_of_units_prop: "127",
   };
   expect(fromPlan(plan, spots, "2023-12-25")).toMatchObject({
-    keys: ["249 Pennsylvania Avenue", "permit 202609097830"],
+    keys: ["249 Pennsylvania Avenue, San Francisco", "permit 202609097830"],
     project: { address: "249 Pennsylvania Avenue", homes: 127, stage: "plans_approved", lat: 37.75 },
   });
   expect(fromPlan(plan, new Map(), "2023-12-25")).toBeNull();

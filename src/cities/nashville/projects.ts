@@ -1,9 +1,9 @@
-import { monthsAgo, roundedPoint } from "../records";
+import { monthsAgo } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../shared/arcgis";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { dayOfTime, isMinor, isProbablyDone, isWholeDemolition, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { nashville } from ".";
 
 const NASHVILLE = "https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services";
@@ -50,33 +50,28 @@ export function homesOf(row: Pick<Row, "Permit_Subtype_Description" | "Purpose">
   return /multifamily|mixed/i.test(use) ? homesIn(row.Purpose ?? "") : undefined;
 }
 
-export function toFiling(row: Row, shape?: Shape): Filing | null {
+function stageOf(filedOn = "", permittedOn?: string, homes?: number): Stage | null {
+  if (!permittedOn) return filedOn >= monthsAgo(MONTHS_PROPOSED_SHOWN) ? "proposed" : null;
+  return isProbablyDone(permittedOn, homes) ? "finished" : "approved_to_build";
+}
+
+export function readPermit(row: Row, shape?: Shape) {
   const kind = kindOf(row);
-  // "4420 A PROVIDENCE HTS" is number 4420A.
-  const address = siteAddress(row.Address?.replace(/^(\d+) ([A-DF-MO-RT-VX-Z]) (?!(?:ST|AVE)\b)/, "$1$2 "));
-  const spot = centerOf(shape);
   const [filedOn, permittedOn] = [dayOfTime(row.Date_Entered), dayOfTime(row.Date_Issued)];
-  if (!kind || !address || !spot || (!permittedOn && (filedOn ?? "") < monthsAgo(MONTHS_PROPOSED_SHOWN))) return null;
   const homes = kind === "new_building" ? homesOf(row) : undefined;
-  const stage = (): Stage => {
-    if (!permittedOn) return "proposed";
-    return isProbablyDone(permittedOn, homes) ? "finished" : "approved_to_build";
-  };
-  return {
-    keys: [address],
-    project: {
-      id: row.Permit__,
-      kind,
-      stage: stage(),
-      address,
-      district: "Nashville",
-      floors: kind === "new_building" ? floorsIn(row.Purpose ?? "") : undefined,
-      homes,
-      filedOn,
-      permittedOn,
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    id: row.Permit__,
+    kind,
+    stage: stageOf(filedOn, permittedOn, homes),
+    // "4420 A PROVIDENCE HTS" is number 4420A.
+    address: siteAddress(row.Address?.replace(/^(\d+) ([A-DF-MO-RT-VX-Z]) (?!(?:ST|AVE)\b)/, "$1$2 ")),
+    spot: centerOf(shape),
+    district: "Nashville",
+    floors: floorsIn(row.Purpose ?? ""),
+    homes,
+    filedOn,
+    permittedOn,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -84,5 +79,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     "Permit_Type_Description IN ('Building Residential - New','Building Residential New Storm Damage','Building Commercial - New'," +
     "'Building Commercial - Shell','Building Demolition Permit','Building Demolition Storm Damage')";
   const layers = await Promise.all([ISSUED, APPLICATIONS].map((layer) => downloadLayer<Row>(layer, { where, outFields: COLUMNS, shapes: true })));
-  return projectsIn(nashville, layers.flat().flatMap(({ attributes, geometry }) => toFiling(attributes, geometry) ?? []));
+  return projectsIn(nashville, layers.flat().flatMap(({ attributes, geometry }) => readPermit(attributes, geometry) ?? []));
 }

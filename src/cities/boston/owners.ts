@@ -1,7 +1,8 @@
-import { SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { SEARCH_TIMEOUT } from "../shared/ask-again";
+import { fetchSql, quoted, recordUrl } from "../shared/ckan";
 import type { LinkedBuildings, Owner } from "../types";
 import { linkedByName, ownerFrom } from "../united-states/owners";
-import { fetchSql, recordUrl, tables, text } from "./open-data";
+import { tables } from "./open-data";
 
 /** Parcel numbers have ten digits. Permits lose the zero in front. */
 export const lotIdOf = (parcel?: string | null) =>
@@ -16,7 +17,8 @@ const SHARED = Symbol("shared");
 async function recordedOwner(lotId: string) {
   if (lotIdOf(lotId) !== lotId) return undefined;
   const rows = await fetchSql<{ PID: string; OWNER: string | null; LU: string | null }>(
-    `SELECT "PID","OWNER","LU" FROM "${tables.assessments}" WHERE "GIS_ID"=${text(lotId)} LIMIT 1000`,
+    "boston",
+    `SELECT "PID","OWNER","LU" FROM "${tables.assessments}" WHERE "GIS_ID"=${quoted(lotId)} LIMIT 1000`,
     SEARCH_TIMEOUT,
   );
   if (rows.length === 0) return undefined;
@@ -30,7 +32,7 @@ export async function fetchOwner(lotId: string): Promise<Owner | null> {
   if (recorded === undefined) return null;
   if (recorded === SHARED) return { kind: "private", lotId };
   const columns = ["PID", "ST_NUM", "ST_NAME", "CITY", "LU_DESC", "OWNER"];
-  return ownerFrom(recorded.name, lotId, recordUrl(tables.assessments, { PID: recorded.parcel }, columns));
+  return ownerFrom(recorded.name, lotId, recordUrl("boston", tables.assessments, { PID: recorded.parcel }, columns));
 }
 
 export async function fetchLinkedBuildings(lotId: string): Promise<LinkedBuildings | null> {
@@ -40,9 +42,10 @@ export async function fetchLinkedBuildings(lotId: string): Promise<LinkedBuildin
     type Row = { lot: string; line: string; district: string | null; lat: string; lon: string };
     // The assessor's table has no locations. The list of addresses has them, for the same parcels.
     const rows = await fetchSql<Row>(
+      "boston",
       `SELECT DISTINCT ON (a."GIS_ID") a."GIS_ID" AS lot, s."street_number" || ' ' || s."full_street_name" AS line, ` +
         `s."mailing_neighborhood" AS district, s."POINT_Y" AS lat, s."POINT_X" AS lon ` +
-        `FROM "${tables.assessments}" a JOIN "${tables.addresses}" s ON s."map_par_id"=a."GIS_ID" WHERE a."OWNER"=${text(name)}`,
+        `FROM "${tables.assessments}" a JOIN "${tables.addresses}" s ON s."map_par_id"=a."GIS_ID" WHERE a."OWNER"=${quoted(name)}`,
       30_000,
     );
     return rows.map(({ lot, line, district, lat, lon }) => ({

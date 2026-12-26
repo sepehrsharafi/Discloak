@@ -3,7 +3,7 @@ import Link from "next/link";
 import { type Area, allAreas, allPages, countBuildings, syncedAt } from "@/cities/project-store";
 import type { City } from "@/cities/types";
 import { DataNote } from "@/components/data-note";
-import { viewHref } from "@/features/explore/view-state";
+import { viewHref } from "@/lib/view-state";
 import { joinList } from "@/lib/text";
 import { BiggestSkyline, biggestTowers, pagesAnswer } from "./area-view";
 import { PageSection, PageShell } from "./page-shell";

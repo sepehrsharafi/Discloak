@@ -1,6 +1,10 @@
-import { request } from "../canada-east/request";
+import { request } from "./request";
+import { quoted } from "./sql";
 
-const PAGE_SIZE = 50_000;
+/** Many American cities publish through Socrata, and so do Calgary and Edmonton, each on its own address. */
+
+/** The most that comes at once. */
+export const PAGE_SIZE = 50_000;
 
 export type Query = {
   select: string;
@@ -11,10 +15,6 @@ export type Query = {
   offset?: number;
 };
 
-/** A quoted SoQL string. */
-export const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-
-/** Calgary and Edmonton both publish through Socrata, each on its own address. */
 export function openDataPortal(host: string) {
   function queryUrl(dataset: string, query: Query) {
     const params = new URLSearchParams();
@@ -25,14 +25,14 @@ export function openDataPortal(host: string) {
   }
 
   /** The portal's own table, limited to these columns and rows. Opens without an account. */
-  function tablePage(dataset: string, columns: readonly string[], where: string) {
-    const query = `SELECT ${columns.join(", ")} WHERE ${where}`;
+  function tablePage(dataset: string, columns: readonly string[], where: string, order?: string) {
+    const query = `SELECT ${columns.join(", ")} WHERE ${where}${order ? ` ORDER BY ${order}` : ""}`;
     return `https://${host}/d/${dataset}/explore/query/${encodeURIComponent(query).replaceAll("'", "%27")}/page/filter`;
   }
 
   /** The same with one record in it. */
   const recordPage = (dataset: string, columns: readonly string[], id: { column: string; value: string }) =>
-    tablePage(dataset, columns, `${id.column} = ${text(id.value)}`);
+    tablePage(dataset, columns, `${id.column} = ${quoted(id.value)}`);
 
   async function fetchRows<Row>(dataset: string, query: Query, timeout = 10_000): Promise<Row[]> {
     const token = process.env.SOCRATA_APP_TOKEN;

@@ -1,14 +1,14 @@
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { day, monthsAgo, positive } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine, properAddress } from "../united-states/addresses";
 import { floorsIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
-import { datasets, sanFrancisco, text } from "./open-data";
+import { onePerSite, toFiling } from "../united-states/sites";
+import { datasets, sanFrancisco, quoted } from "./open-data";
 
 /** Large projects take many years here, so what counts is when something last happened. */
-const FILED_SINCE = "2015-01-01";
+const MONTHS_FILED = 144;
 const MONTHS_WITHOUT_NEWS = 36;
-const PLANNED_SINCE = "2019-01-01";
+const MONTHS_PLANNED = 96;
 const MAJOR_CONVERSION_HOMES = 5;
 const LOTS_PER_REQUEST = 200;
 /** The portal turns down requests that follow each other too quickly. */
@@ -76,58 +76,48 @@ const areaOf = (neighborhood?: string) => neighborhood?.split("/");
 const lotKey = (block?: string, lot?: string) => (block && lot ? `lot ${block}${lot}` : undefined);
 const known = (keys: (string | undefined)[]) => keys.filter((key) => key !== undefined);
 
-export function fromPermit(row: PermitRow, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)): Filing | null {
-  const kind = kindOfPermit(row);
+export function fromPermit(row: PermitRow, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)) {
   const stage = stageOfPermit(row);
-  if (!kind || !stage || !row.location || !row.street_number || !row.street_name) return null;
+  if (!row.street_number || !row.street_name) return null;
   if (stage !== "finished" && (row.last_permit_activity_date ?? row.filed_date ?? "") < tooOld) return null;
   const suffix = row.street_suffix ?? "";
-  const address = properAddress(row.street_number, `${row.street_name} ${PERMIT_STREET_TYPES[suffix] ?? suffix}`.trim());
-  const [lon, lat] = row.location.coordinates;
-  return {
-    keys: [address, `permit ${row.permit_number}`],
-    project: {
-      id: row.permit_number,
-      kind,
-      stage,
-      address,
-      district: "San Francisco",
-      floors: kind === "demolition" ? undefined : positive(row.number_of_proposed_stories),
-      homes: kind === "demolition" ? undefined : positive(row.proposed_units),
-      filedOn: day(row.filed_date),
-      permittedOn: day(row.issued_date),
-      area: areaOf(row.neighborhoods_analysis_boundaries),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  const [lon, lat] = row.location?.coordinates ?? [];
+  return toFiling({
+    keys: [`permit ${row.permit_number}`],
+    id: row.permit_number,
+    kind: kindOfPermit(row),
+    stage,
+    address: properAddress(row.street_number, `${row.street_name} ${PERMIT_STREET_TYPES[suffix] ?? suffix}`.trim()),
+    spot: { lat, lon },
+    district: "San Francisco",
+    floors: positive(row.number_of_proposed_stories),
+    homes: positive(row.proposed_units),
+    filedOn: day(row.filed_date),
+    permittedOn: day(row.issued_date),
+    area: areaOf(row.neighborhoods_analysis_boundaries),
+  });
 }
 
 type Spot = LatLon & { area?: string[] };
 
-export function fromPlan(row: PlanningRow, spots: Map<string, Spot>, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)): Filing | null {
+export function fromPlan(row: PlanningRow, spots: Map<string, Spot>, tooOld = monthsAgo(MONTHS_WITHOUT_NEWS)) {
   const stage = stageOfPlan(row);
-  const lot = lotKey(row.block, row.lot);
-  const spot = lot && spots.get(lot);
-  const address = addressFromLine((row.project_address ?? "").replace(/,? San Francisco.*$|\s+\d{5}(?:-\d{4})?$/i, ""));
-  if (!stage || !spot || !address) return null;
+  const spot = spots.get(lotKey(row.block, row.lot) ?? "");
   // An approval is good for three years.
   if (stage === "plans_approved" && (row.close_date ?? row.open_date ?? "") < tooOld) return null;
-  const permits = row.building_permits?.match(/\d{12}/g) ?? [];
-  return {
-    keys: [address, ...permits.map((number) => `permit ${number}`)],
-    project: {
-      id: row.record_id,
-      kind: "new_building",
-      stage,
-      address,
-      district: "San Francisco",
-      floors: floorsIn(row.description ?? ""),
-      homes: positive(row.number_of_units_prop),
-      filedOn: day(row.open_date),
-      area: spot.area,
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    keys: row.building_permits?.match(/\d{12}/g)?.map((number) => `permit ${number}`),
+    id: row.record_id,
+    kind: "new_building",
+    stage,
+    address: addressFromLine((row.project_address ?? "").replace(/,? San Francisco.*$|\s+\d{5}(?:-\d{4})?$/i, "")),
+    spot,
+    district: "San Francisco",
+    floors: floorsIn(row.description ?? ""),
+    homes: positive(row.number_of_units_prop),
+    filedOn: day(row.open_date),
+    area: spot?.area,
+  });
 }
 
 /** Plans come without a location, so it is looked up by the piece of land. */
@@ -136,7 +126,7 @@ async function fetchSpots(lots: string[]) {
   const spots = new Map<string, Spot>();
   for (let start = 0; start < lots.length; start += LOTS_PER_REQUEST) {
     await new Promise((resolve) => setTimeout(resolve, PAUSE));
-    const batch = lots.slice(start, start + LOTS_PER_REQUEST).map(text).join(",");
+    const batch = lots.slice(start, start + LOTS_PER_REQUEST).map(quoted).join(",");
     const rows = await sanFrancisco.fetchAllRows<Row>(datasets.addresses, {
       select: "parcel_number,latitude,longitude,nhood",
       where: `parcel_number in (${batch})`,
@@ -153,11 +143,11 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   const [permitRows, planRows] = await Promise.all([
     sanFrancisco.fetchAllRows<PermitRow>(datasets.permits, {
       select: PERMIT_COLUMNS.join(","),
-      where: `filed_date >= '${FILED_SINCE}' and (permit_type in ('1', '2', '6') or (permit_type = '3' and proposed_units::number >= ${MAJOR_CONVERSION_HOMES}))`,
+      where: `filed_date >= '${monthsAgo(MONTHS_FILED)}' and (permit_type in ('1', '2', '6') or (permit_type = '3' and proposed_units::number >= ${MAJOR_CONVERSION_HOMES}))`,
     }),
     sanFrancisco.fetchAllRows<PlanningRow>(datasets.planning, {
       select: PLANNING_COLUMNS.join(","),
-      where: `record_type = 'PRJ' and new_construction = 'CHECKED' and open_date >= '${PLANNED_SINCE}'`,
+      where: `record_type = 'PRJ' and new_construction = 'CHECKED' and open_date >= '${monthsAgo(MONTHS_PLANNED)}'`,
     }),
   ]);
   const lots = planRows.flatMap(({ block, lot }) => known([block && lot && `${block}${lot}`]));

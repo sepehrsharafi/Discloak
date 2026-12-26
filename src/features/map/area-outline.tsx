@@ -23,8 +23,7 @@ export function AreaOutline({ corners, home, before, padding, look }: Props) {
   const map = useMap();
 
   const goTo = useEffectEvent((bounds: Bounds) => {
-    const camera = map && cameraFor(map, bounds, padding);
-    if (camera) map.easeTo({ ...camera, ...settle });
+    map?.easeTo({ ...cameraFor(map, bounds, padding), ...settle });
   });
   const goBack = useEffectEvent(() => goTo(before));
 

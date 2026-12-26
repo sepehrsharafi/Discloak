@@ -1,8 +1,9 @@
 import type { LatLon } from "../types";
 import { boundsAround } from "@/lib/geo";
+import { inTurns } from "@/lib/in-turns";
 import { districtCodes, lotIdFromParts, type Commune } from "./communes";
-import { downloadGzip, inTurns } from "./download";
-import { boundsOf, distanceToShape, middleOf, type Geometry } from "./shapes";
+import { downloadGzip } from "./download";
+import { boundsOf, distanceToShape, middleOf, type Geometry } from "../shared/shapes";
 
 /** An entrance can lie a little outside its parcel, on the sidewalk. */
 export const DOORSTEP = 20;

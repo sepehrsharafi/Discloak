@@ -7,6 +7,7 @@ export const nottingham: City = {
   name: "Nottingham",
   country: "United Kingdom",
   timeZone: "Europe/London",
+  osmBorder: "City of Nottingham|Nottingham",
   center: { lat: 52.9536, lon: -1.1505 },
   bounds,
   planningOnly: true,

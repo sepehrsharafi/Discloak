@@ -4,25 +4,23 @@ import { useMotionValue } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultCity } from "@/cities";
-import { aerialOf } from "@/cities/aerial";
+import { aerialCredit, aerialOf } from "@/cities/aerial";
 import type { LatLon, LinkedBuilding, LinkedBuildings, Place, ProjectKind } from "@/cities/types";
 import { BackButton } from "@/components/back-button";
 import { YouDot } from "@/components/you-dot";
-import { Changes, type Found } from "@/features/changes/changes";
+import { Changes } from "@/features/changes/changes";
 import { ProjectDetails } from "@/features/changes/project-details";
-import { projectsHere } from "@/features/changes/projects-here";
 import { AerialPhotos } from "@/features/map/aerial-photos";
 import { AreaOutline } from "@/features/map/area-outline";
 import { BuildingPicker } from "@/features/map/building-picker";
 import { aroundArea, aroundCircle, type Padding } from "@/features/map/camera";
 import { DrawArea } from "@/features/map/draw-area";
-import { useMapFailed } from "@/features/map/map-context";
-import { MapFailed } from "@/features/map/map-failed";
 import { Miss } from "@/features/map/miss";
 import { Night, useLightsReady } from "@/features/map/night";
 import { ProjectMarks } from "@/features/map/project-marks";
 import { Spot } from "@/features/map/spot";
 import { TapAway } from "@/features/map/tap-away";
+import { useNightColors } from "@/features/map/use-night-colors";
 import { useInView } from "@/features/map/use-in-view";
 import { AddressDetails } from "@/features/who/address-details";
 import { MissingProject } from "@/features/who/missing-project";
@@ -32,18 +30,18 @@ import { readArea, writeArea } from "@/lib/area";
 import { isNextDoor } from "@/lib/geo";
 import { useWideScreen } from "@/lib/use-media";
 import { useRemote } from "@/lib/use-remote";
-import { AddressSearch } from "./address-search";
-import { CityPicker } from "./city-picker";
 import type { ScreenProps } from "./explorer";
 import { Logo } from "./logo";
 import { MapControls } from "./map-controls";
-import { PanelLoading } from "./panel-loading";
-import { Panel, TopBar, useScreenHeight } from "./panel";
+import { MapFrame } from "./map-frame";
+import { PanelLoading } from "@/components/panel-loading";
+import { useScreenHeight } from "./panel";
 import { ProjectSheet, SHEET_SHARE } from "./project-sheet";
 import { useClickedSpot } from "./use-clicked-spot";
 import { useMapPadding } from "./use-map-padding";
+import { useProjectsAround } from "./use-projects-around";
 import { useView } from "./use-view";
-import type { Distance } from "./view-state";
+import type { Distance } from "@/lib/view-state";
 
 /** What a new address starts with. */
 const freshView = { project: undefined, owner: undefined, area: undefined, kind: undefined, lights: false } as const;
@@ -54,7 +52,6 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const wide = useWideScreen();
   const screenHeight = useScreenHeight();
   const padding = useMapPadding();
-  const mapFailed = useMapFailed();
   const { view, update, close } = useView();
   const city = view?.city ?? defaultCity;
   const years = city.photoYears;
@@ -73,11 +70,8 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
   const unnamed = place?.label === "";
   const area = view?.area;
   const corners = useMemo(() => readArea(area ?? null), [area]);
-  const nearbyUrl = place && !unnamed ? `/api/${city.id}/nearby?lat=${place.lat}&lon=${place.lon}` : null;
-  /** Everything in the drawn area, or else around the address. */
-  const found = useRemote<Found>(area ? `/api/${city.id}/area?corners=${area}` : nearbyUrl);
+  const { found, here, within, shown, marked, opened } = useProjectsAround(view);
 
-  const opened = found.status === "ready" ? found.data.projects.find((p) => p.id === view?.project) : undefined;
   /** The address that is open. None while the project of a link is not there, or it would be the wrong one. */
   const openAddress = view?.owner && place && !unnamed ? { ...place, address: place.label } : undefined;
   const subject = view?.project ? opened : openAddress;
@@ -107,25 +101,6 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     if (lat !== undefined && lon !== undefined) setLandedAt({ lat, lon });
     onArrive();
   }, [lat, lon, onArrive]);
-
-  /** What is planned at the address itself. It has a place of its own above the list of what is around. */
-  const here = useMemo(
-    () => (found.status === "ready" && place && !place.isStreet && !area ? projectsHere(place, found.data.projects) : []),
-    [found, place, area],
-  );
-  const within = useMemo(
-    // Whatever has no distance lies in the drawn area.
-    () =>
-      found.status === "ready"
-        ? found.data.projects.filter((p) => (p.distance ?? 0) <= (view?.distance ?? 0) && !here.includes(p))
-        : [],
-    [found, view?.distance, here],
-  );
-  const shown = useMemo(() => {
-    const ofKind = within.filter((project) => project.kind === view?.kind);
-    return ofKind.length > 0 ? ofKind : within;
-  }, [within, view?.kind]);
-  const marked = useMemo(() => [...here, ...shown], [here, shown]);
 
   /** A phone has less room for the map while something is open. */
   const tighter = useMemo(
@@ -247,29 +222,6 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
     );
   }
 
-  const cityPicker = (
-    <CityPicker
-      value={city}
-      // A new city has no searched address yet, so it opens where something is going on.
-      onChange={(next) => {
-        setDrawing(false);
-        update({ ...freshView, city: next, place: next.examples[0], year: undefined });
-      }}
-      className={wide ? undefined : "h-12 pr-4 text-small whitespace-nowrap text-quiet"}
-    />
-  );
-  const search = (
-    <AddressSearch
-      city={city}
-      floating={!wide}
-      initialText={place.label}
-      placeholder={unnamed ? "Finding the address…" : undefined}
-      mark={<YouDot className={unnamed ? "animate-pulse" : undefined} />}
-      onChoose={goTo}
-      aside={wide ? undefined : cityPicker}
-    />
-  );
-
   return (
     <>
       <AerialPhotos years={aerial} position={position} visible={showsPhotos} sliding={slider} />
@@ -326,8 +278,6 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
           onGo={goToBuilding}
         />
       )}
-      {mapFailed && <MapFailed />}
-
       {drawing && (
         <DrawArea
           onDrawn={(drawn) => {
@@ -341,27 +291,30 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
         />
       )}
 
-      {!wide && !drawing && (
-        <TopBar arrival={arrival}>{search}</TopBar>
-      )}
-      <ProjectSheet id={isCovered ? (opened?.id ?? place.label) : undefined} label={subject?.address} onClose={closeDetails}>
-        {details}
-      </ProjectSheet>
-
-      <Panel
+      <MapFrame
+        city={city}
+        // A new city has no searched address yet, so it opens where something is going on.
+        onCity={(next) => {
+          setDrawing(false);
+          update({ ...freshView, city: next, place: next.examples[0], year: undefined });
+        }}
+        search={{
+          mark: <YouDot className={unnamed ? "animate-pulse" : undefined} />,
+          initialText: place.label,
+          placeholder: unnamed ? "Finding the address…" : undefined,
+          onChoose: goTo,
+        }}
+        photoCredit={showsPhotos ? aerialCredit(city, slider) : undefined}
+        hidesSearch={drawing}
+        sheet={
+          <ProjectSheet id={isCovered ? (opened?.id ?? place.label) : undefined} label={subject?.address} onClose={closeDetails}>
+            {details}
+          </ProjectSheet>
+        }
         away={sheetAway}
         arrival={arrival}
         closings={closings}
         details={details && { id: opened?.id ?? place.label, content: details }}
-        header={
-          <>
-            <div className="mb-3 flex items-center justify-between">
-              <Logo />
-              {cityPicker}
-            </div>
-            {search}
-          </>
-        }
       >
         {unnamed ? (
           <PanelLoading label="Finding the address" />
@@ -384,7 +337,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
             <Changes
               city={city}
               found={found}
-              within={within}
+              projects={within}
               isBusyHere={here.length > 0}
               shown={shown}
               distance={view.distance}
@@ -402,7 +355,7 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
             {!wide && <Logo />}
           </div>
         )}
-      </Panel>
+      </MapFrame>
 
       {landed && !night && !drawing && (
         <MapControls
@@ -414,43 +367,11 @@ export function Block({ arrival, onDrawn, onArrive }: ScreenProps) {
           onSatellite={(on) => update({ satellite: on })}
           slider={slider}
           position={position}
-          onOpenSlider={() => {
-            position.jump(0);
-            update({ year: years[0].year });
-          }}
-          onCloseSlider={() => update({ year: undefined })}
+          onSlider={(open) => update({ year: open ? years[0].year : undefined })}
           onYear={(year) => update({ year })}
           onDraw={startDrawing}
         />
       )}
     </>
   );
-}
-
-/**
- * Turns the whole page dark, for as long as this screen is the one showing.
- * Says when the fade has begun: the page stands still for a moment before that,
- * and nothing else should be moving by then.
- */
-function useNightColors(night: boolean) {
-  const [isDark, setIsDark] = useState(false);
-  useEffect(() => {
-    if (!night) return;
-    let current = true;
-    const turn = (dark: boolean) => fadeTo(() => document.documentElement.toggleAttribute("data-night", dark));
-    turn(true).then(() => current && setIsDark(true));
-    return () => {
-      current = false;
-      setIsDark(false);
-      void turn(false);
-    };
-  }, [night]);
-  return isDark;
-}
-
-/** The browser fades from a picture of the panels to the new ones, instead of coloring every element anew in each frame. */
-async function fadeTo(change: () => void) {
-  if (!document.startViewTransition) return change();
-  // Without a fade, such as in a hidden tab, the change itself still happens.
-  await document.startViewTransition(change).ready.catch(() => {});
 }

@@ -1,6 +1,6 @@
 import { distanceBetween } from "@/lib/geo";
-import { askAgain } from "../canada-east/ask-again";
-import { searchTyped } from "../canada-east/typed-address";
+import { askAgain } from "../shared/ask-again";
+import { searchTyped } from "../shared/typed-address";
 import type { LatLon, Place } from "../types";
 import { fitsTyped, properAddress, readTypedAddress, type TypedAddress, withoutCity } from "./addresses";
 
@@ -43,11 +43,11 @@ export function placesFrom({ city, find, around }: AddressList) {
       .sort((a, b) => a.label.length - b.label.length || a.label.localeCompare(b.label));
   }
 
-  async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+  async function placeAt(point: LatLon): Promise<Place | null> {
     const listed = await askAgain(() => around(point));
     const [nearest] = listed.toSorted((a, b) => distanceBetween(point, a) - distanceBetween(point, b));
     return nearest && distanceBetween(point, nearest) <= CLOSE_ENOUGH ? toPlace(nearest) : null;
   }
 
-  return { fetchPlaces: (query: string) => searchTyped(withoutCity(query), findAddresses), fetchPlaceAt };
+  return { searchPlaces: (query: string) => searchTyped(withoutCity(query), findAddresses), placeAt };
 }

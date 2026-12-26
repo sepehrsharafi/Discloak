@@ -1,13 +1,15 @@
 import { distanceBetween } from "@/lib/geo";
-import { day, monthsAgo } from "../records";
+import { inBatches, inTurns } from "@/lib/in-turns";
+import { day, monthsAgo, roundedPoint } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
+import { patiently } from "../shared/request";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { type Filing, onePerSite } from "../united-states/sites";
 import { buildingAddress } from "./addresses";
 import { fetchLotRecords, type LotRecord } from "./lot-records";
 import { boroughOf, lotIdFromNumber } from "./lots";
 import { findSpot } from "./places";
-import { datasets, fetchAllRows, fetchInBatches, fetchRows, tableUrl, text } from "./socrata";
+import { datasets, DOWNLOAD, fetchAllRows, fetchRows, IDS_AT_ONCE, quoted, tablePage } from "./socrata";
 import { normalizeStreet } from "./streets";
 
 /** Large buildings often need the City Planning Commission before they can ask for a permit. */
@@ -32,7 +34,7 @@ export type ZoningRow = Partial<Record<(typeof SHOWN_COLUMNS)[number] | "project
 export const isZoningId = (id: string) => /^P?\d{4}[A-Z]\d+$/.test(id);
 
 export const zoningSourceUrl = (id: string) =>
-  tableUrl(datasets.zoning, { select: SHOWN_COLUMNS.join(","), where: `project_id=${text(id)}` });
+  tablePage(datasets.zoning, SHOWN_COLUMNS, `project_id=${quoted(id)}`);
 
 export function stageOfZoning(
   row: Pick<ZoningRow, "project_status" | "public_status" | "approval_date" | "app_filed_date" | "current_milestone_date">,
@@ -134,7 +136,8 @@ type Lots = Map<string, LotRecord>;
 async function locate(sites: Site[], borough: string, lotIds: string[]): Promise<(Spot & { address: string }) | null> {
   const blocks = new Set(lotIds.map((lotId) => lotId.slice(0, 6)));
   for (const { houseNumber, street, address } of sites) {
-    const spot = await findSpot(`${houseNumber} ${street}, ${borough}`);
+    // One lookup among hundreds that fails must not cost the whole city.
+    const spot = await patiently(() => findSpot(`${houseNumber} ${street}, ${borough}`));
     if (!spot || spot.district !== borough || !spot.name.toUpperCase().startsWith(`${houseNumber.toUpperCase()} `)) continue;
     if (blocks.size > 0 && !(spot.lotId && blocks.has(spot.lotId.slice(0, 6)))) continue;
     return { lat: spot.lat, lon: spot.lon, lotId: lotIdFromNumber(spot.lotId), address };
@@ -215,20 +218,20 @@ const toFiling = (row: FilingRow, filedOn: string | undefined): BuildingFiling =
 
 /** Buildings on these lots that have had a permit, also the finished ones that the site does not show. */
 async function permittedOn(lotIds: string[]): Promise<BuildingFiling[]> {
-  const inLots = (batch: string[]) => `bbl in (${batch.map(text).join(",")})`;
+  const inLots = (batch: string[]) => `bbl in (${batch.map(quoted).join(",")})`;
   const [rows, olderRows] = await Promise.all([
-    fetchInBatches(lotIds, (batch) =>
+    inBatches(lotIds, IDS_AT_ONCE, (batch) =>
       fetchRows<FilingRow>(datasets.projects, {
         select: "bbl,job_type,filing_date as filed,latitude as lat,longitude as lon,proposed_no_of_stories as floors,proposed_dwelling_units as homes",
         where: `job_type in ('New Building', 'Alteration CO') and first_permit_date is not null and job_filing_number like '%-I1' and ${inLots(batch)}`,
-      }),
+      }, DOWNLOAD),
     ),
-    fetchInBatches(lotIds, (batch) =>
+    inBatches(lotIds, IDS_AT_ONCE, (batch) =>
       fetchRows<FilingRow>(datasets.olderFilings, {
         select: "bbl,job_type,pre__filing_date as filed,gis_latitude as lat,gis_longitude as lon,proposed_no_of_stories as floors,proposed_dwelling_units as homes",
         // Partial permit, entire permit, completed, signed off.
         where: `job_type='NB' and doc__='01' and withdrawal_flag='0' and job_status in ('Q', 'R', 'U', 'X') and ${inLots(batch)}`,
-      }),
+      }, DOWNLOAD),
     ),
   ]);
   return [
@@ -257,8 +260,7 @@ export function toProject(row: ZoningRow, spot: Spot & { address: string }, boro
     floors: kind === "new_building" ? floorsIn(purpose) : undefined,
     homes: homesOf(row.project_brief ?? ""),
     filedOn: day(row.app_filed_date),
-    lat: Number(spot.lat.toFixed(6)),
-    lon: Number(spot.lon.toFixed(6)),
+    ...roundedPoint(spot.lat, spot.lon),
   };
 }
 
@@ -280,8 +282,8 @@ export async function downloadZoning(filed: StoredProject[]): Promise<StoredProj
     })
   ).filter((row) => row.borough && stageOfZoning(row) && kindOfZoning(row.project_brief));
 
-  const lotRows = await fetchInBatches(rows.map((row) => row.project_id), (batch) =>
-    fetchRows<{ project_id: string; bbl?: string }>(datasets.zoningLots, { select: "project_id,bbl", where: `project_id in (${batch.map(text).join(",")})` }),
+  const lotRows = await inBatches(rows.map((row) => row.project_id), IDS_AT_ONCE, (batch) =>
+    fetchRows<{ project_id: string; bbl?: string }>(datasets.zoningLots, { select: "project_id,bbl", where: `project_id in (${batch.map(quoted).join(",")})` }, DOWNLOAD),
   );
   const lotsOf = new Map<string, string[]>();
   for (const { project_id, bbl } of lotRows) {
@@ -292,19 +294,13 @@ export async function downloadZoning(filed: StoredProject[]): Promise<StoredProj
   const [lots, permitted] = await Promise.all([fetchLotRecords(allLots), permittedOn(allLots)]);
   const shown = filed.filter(({ kind }) => kind !== "demolition");
 
-  const filings: Filing[] = [];
-  for (let start = 0; start < rows.length; start += AT_ONCE) {
-    const batch = await Promise.all(
-      rows.slice(start, start + AT_ONCE).map(async (row): Promise<Filing | null> => {
-        const lotIds = lotsOf.get(row.project_id) ?? [];
-        const borough = lotIds[0] ? boroughOf(lotIds[0]) : row.borough!;
-        const spot = (await locate(sitesIn(row, borough), borough, lotIds)) ?? onlyLot(lotIds, lots as Lots);
-        const project = spot && toProject(row, spot, borough);
-        if (!project || hasBeenFiled({ ...project, permittedOn: day(row.approval_date) }, lotIds, shown, permitted)) return null;
-        return { project: { ...project, area: areaAt(project, filed) }, keys: [`${project.address} ${borough}`, ...(project.lotId ? [project.lotId] : [])] };
-      }),
-    );
-    filings.push(...batch.filter((filing) => filing !== null));
-  }
-  return onePerSite(filings);
+  const read = async (row: ZoningRow): Promise<Filing[]> => {
+    const lotIds = lotsOf.get(row.project_id) ?? [];
+    const borough = lotIds[0] ? boroughOf(lotIds[0]) : row.borough!;
+    const spot = (await locate(sitesIn(row, borough), borough, lotIds)) ?? onlyLot(lotIds, lots as Lots);
+    const project = spot && toProject(row, spot, borough);
+    if (!project || hasBeenFiled({ ...project, permittedOn: day(row.approval_date) }, lotIds, shown, permitted)) return [];
+    return [{ project: { ...project, area: areaAt(project, filed) }, keys: [`${project.address} ${borough}`, ...(project.lotId ? [project.lotId] : [])] }];
+  };
+  return onePerSite((await inTurns(rows, read, AT_ONCE)).flat());
 }

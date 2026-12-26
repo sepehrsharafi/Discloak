@@ -26,6 +26,10 @@ const satellite = worldwide();
 /** Whose satellite photos those are. */
 export const satelliteProvider = process.env.NEXT_PUBLIC_ARCGIS_KEY ? "Esri" : process.env.NEXT_PUBLIC_TOMTOM_KEY ? "TomTom" : undefined;
 
+/** Whose photos `aerialOf` gives. The time slider always shows those of the city. */
+export const aerialCredit = (city: City, isSliding: boolean) =>
+  isSliding || aerialOf(city) === city.photoYears ? city.photoCredit : `Photos: ${satelliteProvider}`;
+
 /** The city's own photos where it shares recent ones, and otherwise the satellite's. */
 export function aerialOf(city: City): AerialPhoto[] {
   const prefersSatellite = city.photoYears.length === 0 || (city.hasOldPhotosOnly && satellite.length > 0);

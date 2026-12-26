@@ -1,4 +1,6 @@
-import { americanSource } from "../united-states/source";
+import type { CitySource } from "../types";
+import { placesInLayer } from "../united-states/address-layer";
+import { addressLayers } from "../united-states/address-layers";
 import { projectSourceUrl } from "./projects";
 
-export const cincinnatiSource = americanSource("cincinnati", projectSourceUrl);
+export const source: CitySource = { projectSourceUrl, ...placesInLayer(addressLayers.cincinnati) };

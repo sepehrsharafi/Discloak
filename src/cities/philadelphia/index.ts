@@ -12,6 +12,7 @@ export const philadelphia: City = {
   id: "philadelphia",
   name: "Philadelphia",
   country: "United States",
+  state: "PA",
   timeZone: "America/New_York",
   center: { lat: 39.9526, lon: -75.1635 },
   bounds: { south: 39.865, west: -75.285, north: 40.14, east: -74.955 },

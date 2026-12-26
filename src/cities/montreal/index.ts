@@ -5,6 +5,7 @@ export const montreal: City = {
   name: "Montréal",
   country: "Canada",
   timeZone: "America/Toronto",
+  osmBorder: "Montréal",
   center: { lat: 45.5088, lon: -73.5673 },
   bounds: { south: 45.4, west: -73.98, north: 45.71, east: -73.47 },
   supports: { owners: false, lobbying: false },

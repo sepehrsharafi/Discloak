@@ -51,8 +51,9 @@ export const mistypedKind = (word: string) =>
 
 export type Reading = { number?: string; street: string };
 
-const UNIT_IN_FRONT = /^\s*(?:flat|unit|apt|apartment|suite)\.?\s*#?\s*\w+[\s,]+(?=\d)/i;
-const NUMBER = String.raw`\d+[a-z]?(?:\s?[-–/]\s?\d+[a-z]?)?(?:\s(?:bis|ter|quater)\b)?`;
+/** "Flat 2, 45 Amhurst Road", and the way Australians write it: "2/45 Smith Street" or "Unit 2/45 Smith Street". */
+const UNIT_IN_FRONT = /^\s*(?:(?:flat|unit|apt|apartment|suite)\.?\s*#?\s*\w+[\s,/]+|\d+[a-z]?\s?\/\s?)(?=\d)/i;
+const NUMBER = String.raw`\d+[a-z]?(?:\s?[-–]\s?\d+[a-z]?)?(?:\s(?:bis|ter|quater)\b)?`;
 const NUMBER_FIRST = new RegExp(String.raw`^(${NUMBER})[\s,]+(\S.*)$`, "i");
 const NUMBER_LAST = new RegExp(String.raw`^([^\d\s].*?)[\s,]+(${NUMBER})$`, "i");
 const ORDINAL = /^\d+(?:st|nd|rd|th|e|er|[eè]me)\b/i;

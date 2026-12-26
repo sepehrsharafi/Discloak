@@ -1,6 +1,6 @@
-import { SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { SEARCH_TIMEOUT } from "../shared/ask-again";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
-import { fetchSql, text } from "./open-data";
+import { fetchSql, quoted } from "./open-data";
 
 type Row = { location: string; parcel_number: string; lat: number | null; lon: number | null };
 
@@ -16,10 +16,10 @@ async function fetchListed(where: string, limit: number): Promise<Listed[]> {
   });
 }
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "Philadelphia",
   find: ({ houseNumber, names }) =>
-    fetchListed(`house_number='${houseNumber}' AND (${names.map((name) => `street_name LIKE ${text(`${name}%`)}`).join(" OR ")})`, 300),
+    fetchListed(`house_number='${houseNumber}' AND (${names.map((name) => `street_name LIKE ${quoted(`${name}%`)}`).join(" OR ")})`, 300),
   around: ({ lat, lon }) =>
     fetchListed(`ST_DWithin(the_geom::geography, ST_SetSRID(ST_MakePoint(${lon}, ${lat}), 4326)::geography, ${CLOSE_ENOUGH})`, 1000),
 });

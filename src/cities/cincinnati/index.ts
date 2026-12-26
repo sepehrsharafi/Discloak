@@ -4,6 +4,7 @@ export const cincinnati: City = {
   id: "cincinnati",
   name: "Cincinnati",
   country: "United States",
+  state: "OH",
   timeZone: "America/New_York",
   center: { lat: 39.1031, lon: -84.512 },
   bounds: { south: 39.05, west: -84.72, north: 39.23, east: -84.36 },

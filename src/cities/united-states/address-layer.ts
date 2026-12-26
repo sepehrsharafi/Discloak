@@ -1,6 +1,7 @@
-import { type Bounds, boundsAround } from "@/lib/geo";
+import type { Bounds } from "@/lib/geo";
+import { inBatches } from "@/lib/in-turns";
 import type { LatLon } from "../types";
-import { centerOf, downloadLayer, findInLayer, quoted } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, findInLayer, near, quoted, within as inRectangle } from "../shared/arcgis";
 import { properAddress, readTypedAddress } from "./addresses";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "./places";
 
@@ -23,6 +24,8 @@ export type AddressLayer = {
   /** The same as an area, for servers that are quicker with those. */
   inside?: Bounds;
   lotId?: string;
+  /** Set where the records write the number of a lot in another way than the rest of the site. */
+  readLotId?: (recorded?: string | null) => string | undefined;
 };
 
 /** Streets per request. Longer addresses are turned down by some servers. */
@@ -32,22 +35,13 @@ const MOST_FOUND = "500";
 
 type Row = Record<string, string | number | null>;
 
-const chunks = <Item>(items: Item[], size: number) =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
-
-const envelope = ({ west, south, east, north }: Bounds) => ({
-  geometry: [west, south, east, north].join(","),
-  geometryType: "esriGeometryEnvelope",
-  inSR: "4326",
-});
-
-function reader({ number, street, lotId }: AddressLayer) {
+function reader({ number, street, lotId, readLotId = (recorded) => recorded || undefined }: AddressLayer) {
   const columns = [...new Set([number.column, ...street, ...(lotId ? [lotId] : [])])];
   const read = (row: Row, spot: LatLon | undefined): Listed[] => {
     const houseNumber = String(row[number.column] ?? "").trim();
     const wholeStreet = street.map((column) => String(row[column] ?? "").trim()).filter(Boolean).join(" ");
     if (!spot || !/^[1-9]/.test(houseNumber) || !wholeStreet) return [];
-    return [{ number: houseNumber, street: wholeStreet, lotId: (lotId && row[lotId]?.toString()) || undefined, ...spot }];
+    return [{ number: houseNumber, street: wholeStreet, lotId: lotId && readLotId(row[lotId]?.toString()), ...spot }];
   };
   return { columns, read };
 }
@@ -58,7 +52,7 @@ export async function listAround(source: AddressLayer, point: LatLon, radius: nu
   const found = await findInLayer<Row>(source.layer, columns, {
     where: source.within ?? "1=1",
     resultRecordCount: MOST_FOUND,
-    ...envelope(boundsAround(point, radius)),
+    ...near(point, radius),
   });
   return found.flatMap(({ attributes, geometry }) => read(attributes, centerOf(geometry)));
 }
@@ -82,7 +76,7 @@ export function placesInLayer(source: AddressLayer) {
         .flatMap((start) => (startsWithDirection ? ["", "_ ", "__ "].map((direction) => direction + start) : [start]))
         .map((start) => `${nameColumn} LIKE ${quoted(`${start}%`)}`)
         .join(" OR ");
-      return fetchListed({ where: `${sameNumber} AND (${sameName}) AND ${within}`, ...(inside && envelope(inside)) });
+      return fetchListed({ where: `${sameNumber} AND (${sameName}) AND ${within}`, ...(inside && inRectangle(inside)) });
     },
     around: (point) => listAround(source, point, CLOSE_ENOUGH),
   });
@@ -122,13 +116,8 @@ async function listStreets(source: AddressLayer, addresses: string[]) {
       where: `${mixedCase ? `UPPER(${name})` : name} IN (${some.map(quoted).join(",")}) AND ${within}`,
       outFields: columns,
       shapes: true,
-      also: inside && envelope(inside),
+      also: inside && inRectangle(inside),
     });
-  const listed: Listed[] = [];
-  const streets = chunks([...new Set(addresses.flatMap(streetNames))], STREETS_AT_ONCE);
-  for (const some of chunks(streets, REQUESTS_AT_ONCE)) {
-    const found = (await Promise.all(some.map(download))).flat();
-    for (const { attributes, geometry } of found) listed.push(...read(attributes, centerOf(geometry)));
-  }
-  return listed;
+  const found = await inBatches([...new Set(addresses.flatMap(streetNames))], STREETS_AT_ONCE, download, REQUESTS_AT_ONCE);
+  return found.flatMap(({ attributes, geometry }) => read(attributes, centerOf(geometry)));
 }

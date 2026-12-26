@@ -1,14 +1,12 @@
-import { monthsAgo, positive, roundedPoint } from "../records";
+import { MONTHS_READ, monthsAgo, positive } from "../records";
 import type { Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../shared/arcgis";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { dayOfTime, isMinor, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { raleigh } from ".";
 
 const PERMITS = "https://services.arcgis.com/v400IkDOw1ad7Yad/arcgis/rest/services/Building_Permits/FeatureServer/0";
-/** Older permits have run out or are long finished. */
-const APPLIED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 /** The table also names owners and contractors. They are never asked for. */
@@ -50,36 +48,29 @@ export function stageOf(
 /** The records keep a trailing space in some of these. */
 const isHouse = (row: Pick<Row, "workclass">) => /^(?:townhouse|new residential)/i.test(row.workclass);
 
-export function toFiling(row: Row, shape?: Shape): Filing | null {
-  const stage = stageOf(row);
-  const address = siteAddress(row.originaladdress1);
-  const spot = centerOf(shape);
+export function readPermit(row: Row, shape?: Shape) {
   const work = row.proposedworkdescription ?? "";
-  if (!stage || !address || !spot || (!isHouse(row) && isMinor(work))) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.permitnum,
-      kind: "new_building",
-      stage,
-      address,
-      district: "Raleigh",
-      floors: positive(row.numberstories) ?? floorsIn(work),
-      homes: positive(row.housingunitstotal) ?? homesIn(work) ?? (/^new residential/i.test(row.workclass) ? 1 : undefined),
-      filedOn: dayOfTime(row.applieddate),
-      permittedOn: dayOfTime(row.issueddate),
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    id: row.permitnum,
+    kind: isHouse(row) || !isMinor(work) ? "new_building" : null,
+    stage: stageOf(row),
+    address: siteAddress(row.originaladdress1),
+    spot: centerOf(shape),
+    district: "Raleigh",
+    floors: positive(row.numberstories) ?? floorsIn(work),
+    homes: positive(row.housingunitstotal) ?? homesIn(work) ?? (/^new residential/i.test(row.workclass) ? 1 : undefined),
+    filedOn: dayOfTime(row.applieddate),
+    permittedOn: dayOfTime(row.issueddate),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await downloadLayer<Row>(PERMITS, {
     where:
-      `applieddate>=DATE '${APPLIED_SINCE}' AND (workclass LIKE 'Townhouse%' OR workclass LIKE 'New Residential Dwelling%' OR ` +
+      `applieddate>=DATE '${monthsAgo(MONTHS_READ)}' AND (workclass LIKE 'Townhouse%' OR workclass LIKE 'New Residential Dwelling%' OR ` +
       `workclass LIKE 'New Building%' OR workclass LIKE 'Shell Building%')`,
     outFields: COLUMNS,
     shapes: true,
   });
-  return projectsIn(raleigh, rows.flatMap(({ attributes, geometry }) => toFiling(attributes, geometry) ?? []));
+  return projectsIn(raleigh, rows.flatMap(({ attributes, geometry }) => readPermit(attributes, geometry) ?? []));
 }

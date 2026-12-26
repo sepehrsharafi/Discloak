@@ -1,5 +1,4 @@
-import { boundsAround } from "@/lib/geo";
-import { centerOf, findInLayer, quoted } from "../united-kingdom/arcgis";
+import { centerOf, findInLayer, near, quoted } from "../shared/arcgis";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
 
 /** The county's list covers all of its cities. */
@@ -19,7 +18,7 @@ async function fetchListed(params: Record<string, string>): Promise<Listed[]> {
   });
 }
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "San Diego",
   find: async ({ houseNumber, names }) => {
     // The server is only quick with one name at a time, and with the name in front. A single letter is a street of
@@ -29,13 +28,5 @@ export const { fetchPlaces, fetchPlaceAt } = placesFrom({
     );
     return (await Promise.all(listed)).flat();
   },
-  around: (point) => {
-    const { west, south, east, north } = boundsAround(point, CLOSE_ENOUGH);
-    return fetchListed({
-      where: "1=1",
-      geometry: [west, south, east, north].join(","),
-      geometryType: "esriGeometryEnvelope",
-      inSR: "4326",
-    });
-  },
+  around: (point) => fetchListed({ where: "1=1", ...near(point, CLOSE_ENOUGH) }),
 });

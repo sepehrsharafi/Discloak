@@ -12,10 +12,10 @@ import { Start } from "@/features/start/start";
 import { Block } from "./block";
 import { BlockLoading } from "./block-loading";
 import { Browse } from "./browse";
-import { type Arrival, DOT_TIME, type Journey, LONGEST_WAIT, NEIGHBORHOOD, startOf } from "./journey";
+import { type Arrival, DOT_TIME, type Journey, LONGEST_WAIT, NEIGHBORHOOD, startOf } from "@/lib/journey";
 import { TravelingDot, Waiting } from "./traveling-dot";
 import { useMapPadding } from "./use-map-padding";
-import { browseHref, readBrowsedCity, viewHref } from "./view-state";
+import { browseHref, readBrowsedCity, viewHref } from "@/lib/view-state";
 
 /** The start screen and the map are one continuous place, so they share one component. */
 export function Explorer() {

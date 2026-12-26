@@ -1,6 +1,6 @@
-import { SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { SEARCH_TIMEOUT } from "../shared/ask-again";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
-import { datasets, sanFrancisco, text } from "./open-data";
+import { datasets, sanFrancisco, quoted } from "./open-data";
 
 type Row = { address_number: string; street_name: string; street_type?: string; latitude: string; longitude: string };
 
@@ -15,11 +15,11 @@ async function fetchListed(where: string, limit: number): Promise<Listed[]> {
   }));
 }
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "San Francisco",
   find: ({ houseNumber, names }) =>
     fetchListed(
-      `address_number=${houseNumber} and (${names.map((name) => `street_name like ${text(`${name}%`)}`).join(" or ")})`,
+      `address_number=${houseNumber} and (${names.map((name) => `street_name like ${quoted(`${name}%`)}`).join(" or ")})`,
       // Every apartment has an entry of its own.
       1000,
     ),

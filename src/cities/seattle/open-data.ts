@@ -1,4 +1,4 @@
-import { openDataPortal } from "../canada-west/soda";
+import { openDataPortal } from "../shared/socrata";
 
 export const seattle = openDataPortal("data.seattle.gov");
 

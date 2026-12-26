@@ -1,11 +1,11 @@
-import { fetchRecords, recordUrl } from "../canada-east/ckan";
-import { day, monthsAgo, roundedPoint } from "../records";
+import { fetchRecords, recordUrl } from "../shared/ckan";
+import { day, monthsAgo } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
 import { locateInLayer } from "../united-states/address-layer";
 import { addressLayers } from "../united-states/address-layers";
 import { homesIn } from "../united-states/descriptions";
 import { isMinor, isNewBuilding, isProbablyDone, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { sanAntonio } from ".";
 
 const TABLES = {
@@ -56,26 +56,20 @@ export function spotIn(row: Pick<Row, "X_COORD" | "Y_COORD">): LatLon | undefine
   return lon < -90 && lat > 20 && lat < 40 ? { lat, lon } : undefined;
 }
 
-export function toFiling(row: Row, spotOf: (address: string) => LatLon | undefined): Filing | null {
-  const kind = kindOf(row);
+export function readPermit(row: Row, spotOf: (address: string) => LatLon | undefined) {
   const stage = stageOf(row);
   const address = siteAddress(row.ADDRESS?.toString());
-  const spot = address && (spotIn(row) ?? spotOf(address));
-  if (!kind || !stage || !spot) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row["PERMIT #"],
-      kind,
-      stage,
-      address,
-      district: "San Antonio",
-      homes: kind === "new_building" ? homesIn(String(row["PROJECT NAME"] ?? "")) : undefined,
-      filedOn: day(row["DATE SUBMITTED"]?.toString()),
-      permittedOn: stage === "proposed" ? undefined : day(row["DATE ISSUED"]?.toString()),
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    id: row["PERMIT #"],
+    kind: kindOf(row),
+    stage,
+    address,
+    spot: spotIn(row) ?? spotOf(address ?? ""),
+    district: "San Antonio",
+    homes: homesIn(String(row["PROJECT NAME"] ?? "")),
+    filedOn: day(row["DATE SUBMITTED"]?.toString()),
+    permittedOn: stage === "proposed" ? undefined : day(row["DATE ISSUED"]?.toString()),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -91,5 +85,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   ).flat().filter((row) => stageOf(row));
   const withoutSpot = rows.filter((row) => !spotIn(row)).flatMap((row) => siteAddress(row.ADDRESS?.toString()) ?? []);
   const spotOf = await locateInLayer(addressLayers["san-antonio"], withoutSpot);
-  return projectsIn(sanAntonio, rows.flatMap((row) => toFiling(row, spotOf) ?? []));
+  return projectsIn(sanAntonio, rows.flatMap((row) => readPermit(row, spotOf) ?? []));
 }

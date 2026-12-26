@@ -1,6 +1,7 @@
 import { animate } from "motion";
+import { OPENING_TIME, type Point } from "@/lib/journey";
+import { createProgram } from "@/lib/webgl";
 import { cloakFragment, fullscreenVertex } from "./cloak-shaders";
-import type { Point } from "./guide";
 import { PHOTO, SITE_SPOT, TALL_SHARE, TALL_START } from "./hero-area";
 import { photosOf } from "./hero-photos";
 import type { Story } from "./stories";
@@ -23,8 +24,6 @@ const IN_VIEW = 0.5;
 const LOT_WIDTH = 2560;
 /** The next photos wait this long for everything to rest, a moment at a time, in milliseconds. */
 const REST = { moment: 100, longest: 1500 };
-/** How long the cloak takes to open for good, in seconds. */
-export const OPENING_TIME = 1.1;
 
 export type CloakColors = { shade: [number, number, number]; tint: [number, number, number] };
 export type CloakOptions = {
@@ -54,25 +53,6 @@ export type Cloak = {
   open(from: Point): Promise<void>;
   destroy(): void;
 };
-
-function createProgram(gl: WebGL2RenderingContext) {
-  const program = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, fullscreenVertex],
-    [gl.FRAGMENT_SHADER, cloakFragment],
-  ] as const) {
-    const shader = gl.createShader(type)!;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const [vertex, pixel] = gl.getAttachedShaders(program)!;
-    throw new Error(`Cloak shader: ${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(pixel)}`);
-  }
-  return program;
-}
 
 function createTexture(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture();
@@ -118,7 +98,7 @@ function drawLot(rings: number[][][], [start, share]: Crop) {
   return canvas;
 }
 
-/** Returns null where WebGL 2 is missing. The page then keeps its plain color. */
+/** Returns null where WebGL 2 is missing or does not work. The page then keeps its plain color. */
 export function createCloak(container: HTMLElement, { colors, still, onPlace, onLost }: CloakOptions): Cloak | null {
   const canvas = document.createElement("canvas");
   canvas.className = "size-full";
@@ -128,9 +108,18 @@ export function createCloak(container: HTMLElement, { colors, still, onPlace, on
   const listening = new AbortController();
   // Without this, the browser would never give it back.
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault(), { signal: listening.signal });
-  canvas.addEventListener("webglcontextrestored", onLost, { signal: listening.signal });
+  const restore = () => {
+    canvas.remove();
+    onLost();
+  };
+  canvas.addEventListener("webglcontextrestored", restore, { signal: listening.signal });
 
-  const program = createProgram(gl);
+  const program = createProgram(gl, fullscreenVertex, cloakFragment);
+  // Also false when the browser has taken the graphics card away by now. Once that is back, it starts over.
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.error("The start screen cannot be drawn:", gl.getProgramInfoLog(program));
+    return null;
+  }
   gl.useProgram(program);
   gl.bindVertexArray(gl.createVertexArray());
   const uniforms = new Map<string, WebGLUniformLocation | null>();

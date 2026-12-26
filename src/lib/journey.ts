@@ -1,6 +1,10 @@
 import type { City, LatLon } from "@/cities/types";
-import type { Point } from "@/features/start/guide";
 
+/** A place on the screen. */
+export type Point = { x: number; y: number };
+
+/** How long the cloak of the start screen takes to open for good, in seconds. */
+export const OPENING_TIME = 1.1;
 /** How long the pink dot takes to its place on the map, in seconds. */
 export const DOT_TIME = 0.7;
 /** After this the map shows, whether everything on it is there or not. In milliseconds. */

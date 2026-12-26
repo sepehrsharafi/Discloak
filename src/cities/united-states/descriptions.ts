@@ -1,4 +1,4 @@
-import { floorsIn as tallestIn, withDigits } from "../canada-west/descriptions";
+import { floorsIn as tallestIn, withDigits } from "../shared/descriptions";
 
 /** "ONE HUNDRED FIFTY-FIVE (155)" is 155. */
 const WRITTEN_TWICE =

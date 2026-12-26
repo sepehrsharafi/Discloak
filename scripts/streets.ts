@@ -3,37 +3,21 @@
  * and not only those with projects. `npm run streets` does every city, `npm run
  * streets london` only one. A few times a year is plenty.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { cities } from "../src/cities";
 import type { City, LatLon, StoredProject } from "../src/cities/types";
-import { close, hasDatabase } from "../src/db";
-import { loadKeys } from "../src/db/keys";
-import { createTables, saveStreets } from "../src/db/save";
+import { hasDatabase, query } from "../src/db";
+import { saveStreets } from "../src/db/save";
 import { collectStreets, type Piece } from "../src/streets/collect-streets";
 import { nameKey, readTyped } from "../src/streets/street-words";
 import { toRow } from "../src/streets/street-store";
+import { forCities, readData, saveData } from "./by-city";
 
 /** Run by volunteers. The second one steps in when the first is busy. */
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const ATTEMPTS = 6;
-/** Between two cities, and longer each time a server turns us down. Whoever asks too fast is shut out for a while. */
+/** Before every question, and longer each time a server turns us down. Whoever asks too fast is shut out for a while. */
 const PAUSE = 10_000;
 /** Fewer than this means that the border was not found, or that the answer was cut off. */
 const FEWEST = 150;
-
-/** What the map calls a city, where that is not its everyday name. Washington is a state of sorts, but New York must not become one. */
-const BORDERS: Record<string, string> = {
-  washington: "District of Columbia",
-  montreal: "Montréal",
-  london: "Greater London",
-  bristol: "City of Bristol",
-  nottingham: "City of Nottingham|Nottingham",
-  melbourne: "City of Melbourne",
-};
-/** Many councils without a border around them all. */
-const WITHOUT_BORDER = new Set(["sydney"]);
 
 /** Streets that have addresses. Motorways and hiking trails do not. */
 const KINDS = "^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|service|footway|road|busway)$";
@@ -43,17 +27,19 @@ const NOT_A_STREET = /\b(?:entrance|exit|overpass|underpass|skywalk|skyway|pedes
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function question({ id, name, examples, center, bounds: { south, west, north, east } }: City) {
+function question({ name, osmBorder, examples, center, bounds: { south, west, north, east } }: City) {
   const { lat, lon } = examples[0] ?? center;
   const streets = `[highway~"${KINDS}"][name]`;
-  const search = WITHOUT_BORDER.has(id)
+  // Washington is a state of sorts, but New York must not become one.
+  const search = osmBorder === false
     ? `way${streets}(${south},${west},${north},${east});`
-    : `is_in(${lat},${lon})->.here;area.here[boundary=administrative][admin_level~"^[${id in BORDERS ? 4 : 5}-8]$"][name~"^(${BORDERS[id] ?? name})$"]->.city;way(area.city)${streets};`;
+    : `is_in(${lat},${lon})->.here;area.here[boundary=administrative][admin_level~"^[${osmBorder ? 4 : 5}-8]$"][name~"^(${osmBorder ?? name})$"]->.city;way(area.city)${streets};`;
   return `[out:csv(::lat,::lon,name;false;"\\t")][timeout:170];${search}out center;`;
 }
 
 async function fetchPieces(city: City): Promise<Piece[]> {
   for (let attempt = 1; ; attempt++) {
+    await wait(PAUSE * attempt);
     const response = await fetch(SERVERS[(attempt - 1) % SERVERS.length], {
       method: "POST",
       headers: { "User-Agent": "discloak-streets/1.0" },
@@ -63,7 +49,6 @@ async function fetchPieces(city: City): Promise<Piece[]> {
     const pieces = response?.ok ? readPieces(await response.text()) : [];
     if (pieces.length >= FEWEST) return pieces;
     if (attempt === ATTEMPTS) throw new Error(`OpenStreetMap answered ${response?.status ?? "nothing"} with ${pieces.length} streets`);
-    await wait(PAUSE * attempt);
   }
 }
 
@@ -73,9 +58,13 @@ const readPieces = (table: string): Piece[] =>
     return name?.trim() && !NOT_A_STREET.test(name) ? [{ lat: Number(lat), lon: Number(lon), name: name.trim() }] : [];
   });
 
-function projectsOf(city: City): StoredProject[] {
-  const file = path.join(process.cwd(), "data", `${city.id}.json`);
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).projects : [];
+/** The districts come from the projects, so without any there is nothing worth saving. */
+async function projectsOf(city: City): Promise<StoredProject[]> {
+  const projects = hasDatabase()
+    ? (await query<{ data: StoredProject }>("select data from projects where city = $1", [city.id])).map(({ data }) => data)
+    : ((await readData(city.id))?.projects ?? []);
+  if (projects.length === 0) throw new Error(`no projects yet, run this first: npm run sync ${city.id}`);
+  return projects;
 }
 
 /** New homes stand on new streets, which the map gets to know later. */
@@ -101,25 +90,11 @@ function districtsOf(city: City, projects: StoredProject[]) {
   };
 }
 
-async function listStreets(id: string) {
-  const city = cities.find((candidate) => candidate.id === id);
-  if (!city) throw new Error("unknown city");
+await forCities(async (city) => {
+  const projects = await projectsOf(city);
   const pieces = await fetchPieces(city);
-  const projects = projectsOf(city);
   const rows = collectStreets([...pieces, ...newStreets(pieces, projects)], districtsOf(city, projects)).map(toRow);
-  await writeFile(path.join(process.cwd(), "data", `${id}-streets.json`), JSON.stringify(rows));
-  if (hasDatabase()) await saveStreets(id, rows);
-  console.log(`${id}: ${rows.length} streets out of ${pieces.length} pieces`);
-}
-
-loadKeys();
-if (hasDatabase()) await createTables();
-const chosen = process.argv.slice(2);
-for (const id of chosen.length > 0 ? chosen : cities.map((city) => city.id)) {
-  await listStreets(id).catch((error: Error) => {
-    console.error(`${id}: ${error.message}`);
-    process.exitCode = 1;
-  });
-  await wait(PAUSE);
-}
-await close();
+  await saveData(`${city.id}-streets`, JSON.stringify(rows));
+  if (hasDatabase()) await saveStreets(city.id, rows);
+  return `${rows.length} streets out of ${pieces.length} pieces`;
+});

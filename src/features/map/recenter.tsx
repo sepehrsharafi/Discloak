@@ -6,7 +6,7 @@ import { button } from "@/components/button";
 import { Icon } from "@/components/icon";
 import type { Bounds } from "@/lib/geo";
 import { snap } from "@/lib/motion";
-import { cameraFor, type Padding, settle } from "./camera";
+import { cameraFor, middleOf, type Padding, settle } from "./camera";
 import { useMap } from "./map-context";
 
 type Props = { home: Bounds; label: string; padding: Padding };
@@ -21,12 +21,9 @@ export function Recenter({ home: bounds, label, padding }: Props) {
     const moves = map.on("moveend", () => {
       const home = cameraFor(map, bounds, padding);
       const point = map.project([(bounds.west + bounds.east) / 2, (bounds.south + bounds.north) / 2]);
-      const middle = {
-        x: (padding.left + window.innerWidth - padding.right) / 2,
-        y: (padding.top + window.innerHeight - padding.bottom) / 2,
-      };
+      const middle = middleOf(padding);
       const moved = Math.hypot(point.x - middle.x, point.y - middle.y) > 120;
-      const zoomed = Math.abs(map.getZoom() - (home?.zoom ?? 0)) > 0.8;
+      const zoomed = Math.abs(map.getZoom() - (home.zoom ?? 0)) > 0.8;
       setAway(moved || zoomed);
     });
     return () => moves.unsubscribe();
@@ -39,8 +36,7 @@ export function Recenter({ home: bounds, label, padding }: Props) {
           type="button"
           aria-label={`Back to ${label}`}
           onClick={() => {
-            const home = map && cameraFor(map, bounds, padding);
-            if (home) map.easeTo({ ...home, ...settle });
+            map?.easeTo({ ...cameraFor(map, bounds, padding), ...settle });
           }}
           initial={{ opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}

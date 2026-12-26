@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Boundary, nameAt } from "./boundaries";
+import { type Boundary, nameAt } from "./shapes";
 
 const square = (from: number, to: number): [number, number][] => [
   [from, from], [to, from], [to, to], [from, to], [from, from],

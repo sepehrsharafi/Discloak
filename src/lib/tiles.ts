@@ -2,7 +2,7 @@ import type { LatLon } from "@/cities/types";
 import { toMercator } from "./mercator";
 
 /** Half the width of the web mercator world, in its own meters. */
-const HALF_WORLD = 20_037_508.342789244;
+export const HALF_WORLD = 20_037_508.342789244;
 
 /** The address of one tile, for plain XYZ tiles and for WMS services alike. */
 export function tileAddress(template: string, zoom: number, column: number, row: number) {

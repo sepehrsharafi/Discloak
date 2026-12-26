@@ -1,11 +1,11 @@
 import { locateAll } from "../canada-west/locator";
-import { monthsAgo, roundedPoint } from "../records";
+import { monthsAgo } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
-import { downloadLongTable, quoted, recordPage } from "../united-kingdom/arcgis";
+import { downloadLongTable, quoted, recordPage } from "../shared/arcgis";
 import { locateInLayer } from "../united-states/address-layer";
 import { addressLayers } from "../united-states/address-layers";
 import { dayOfTime, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { lasVegas } from ".";
 import { LOCATOR } from "./places";
 
@@ -54,26 +54,19 @@ export function kindOf(row: Pick<Row, "WORKTYPE" | "CODE_ANALYSIS" | "MISC_FEES"
 
 const addressOf = (row: Row) => siteAddress([row.STNO, row.PREDIR, row.STNAME, row.SUFFIX, row.POSTDIR].filter(Boolean).join(" "));
 
-export function toFiling(row: Row, spots: Map<string, LatLon>): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
+export function readPermit(row: Row, spots: Map<string, LatLon>) {
   const address = addressOf(row);
-  const spot = address && spots.get(address);
-  if (!kind || !stage || !spot) return null;
   const isHouse = row.WORKTYPE === "ProdHome" || /single-family/i.test(row.CODE_ANALYSIS ?? "");
-  return {
-    keys: [address],
-    project: {
-      id: row.APNO,
-      kind,
-      stage,
-      address,
-      district: "Las Vegas",
-      homes: kind === "new_building" && isHouse ? 1 : undefined,
-      permittedOn: dayOfTime(row.ISSDTTM),
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    id: row.APNO,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address,
+    spot: spots.get(address ?? ""),
+    district: "Las Vegas",
+    homes: isHouse ? 1 : undefined,
+    permittedOn: dayOfTime(row.ISSDTTM),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -94,5 +87,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     const spot = inCounty(address);
     if (spot) spots.set(address, spot);
   }
-  return projectsIn(lasVegas, rows.flatMap((row) => toFiling(row, spots) ?? []));
+  return projectsIn(lasVegas, rows.flatMap((row) => readPermit(row, spots) ?? []));
 }

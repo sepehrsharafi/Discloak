@@ -7,6 +7,7 @@ export const orlando: City = {
   id: "orlando",
   name: "Orlando",
   country: "United States",
+  state: "FL",
   timeZone: "America/New_York",
   center: { lat: 28.5384, lon: -81.3789 },
   bounds: { south: 28.34, west: -81.51, north: 28.62, east: -81.22 },

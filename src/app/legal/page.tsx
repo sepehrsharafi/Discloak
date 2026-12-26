@@ -46,7 +46,7 @@ export default function LegalPage() {
           </p>
           <p>
             <strong className="font-semibold">Photos from the air:</strong> the cities and states that publish them, named on the
-            project pages{satelliteProvider && `, and ${satelliteProvider} for satellite photos`}
+            map and the project pages{satelliteProvider && `, and ${satelliteProvider} for satellite photos`}
           </p>
           <p>
             <strong className="font-semibold">Photos of buildings:</strong> Wikimedia Commons and Panoramax, with the author and

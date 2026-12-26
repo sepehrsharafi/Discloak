@@ -1,5 +1,5 @@
 import type { LatLon } from "../types";
-import type { Geometry } from "./shapes";
+import type { Geometry } from "../shared/shapes";
 
 const MAP_SERVICE = "https://data.geopf.fr/wfs/ows";
 

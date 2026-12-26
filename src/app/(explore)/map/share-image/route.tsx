@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { nearbyProjects } from "@/cities/project-store";
 import { placeName } from "@/features/explore/map-metadata";
-import { readView } from "@/features/explore/view-state";
+import { readView } from "@/lib/view-state";
 import { shareImage } from "@/features/pages/share-image";
 import { biggestOf } from "@/lib/size";
 import { plural } from "@/lib/text";

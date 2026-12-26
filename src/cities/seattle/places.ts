@@ -1,5 +1,4 @@
-import { boundsAround } from "@/lib/geo";
-import { centerOf, findInLayer, quoted } from "../united-kingdom/arcgis";
+import { centerOf, findInLayer, near, quoted } from "../shared/arcgis";
 import { CLOSE_ENOUGH, type Listed, placesFrom } from "../united-states/places";
 import { ADDRESSES } from "./open-data";
 
@@ -19,17 +18,9 @@ async function fetchListed(params: Record<string, string>): Promise<Listed[]> {
 const spellings = (houseNumber: number, name: string) =>
   ["", "_ ", "__ "].map((direction) => `MAF_ADDRESS LIKE ${quoted(`${houseNumber} ${direction}${name}%`)}`);
 
-export const { fetchPlaces, fetchPlaceAt } = placesFrom({
+export const { searchPlaces, placeAt } = placesFrom({
   city: "Seattle",
   find: ({ houseNumber, names }) =>
     fetchListed({ where: `(${names.flatMap((name) => spellings(houseNumber, name)).join(" OR ")}) AND ${IN_SEATTLE}` }),
-  around: (point) => {
-    const { west, south, east, north } = boundsAround(point, CLOSE_ENOUGH);
-    return fetchListed({
-      where: IN_SEATTLE,
-      geometry: [west, south, east, north].join(","),
-      geometryType: "esriGeometryEnvelope",
-      inSR: "4326",
-    });
-  },
+  around: (point) => fetchListed({ where: IN_SEATTLE, ...near(point, CLOSE_ENOUGH) }),
 });

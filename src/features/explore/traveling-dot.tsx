@@ -3,8 +3,8 @@
 import { clsx } from "clsx";
 import { motion } from "motion/react";
 import { YouDot } from "@/components/you-dot";
-import type { Point } from "@/features/start/guide";
-import { DOT_TIME } from "./journey";
+import type { Point } from "@/lib/journey";
+import { DOT_TIME } from "@/lib/journey";
 
 /** The dot that leaves the search field and goes where the address will be. */
 export function TravelingDot({ from, to }: { from: Point; to: Point }) {

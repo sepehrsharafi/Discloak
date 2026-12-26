@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { readCsv } from "./csv";
-import { homesOf, kindOf, projectSourceUrl, type Row, stageOf, toFiling } from "./projects";
+import { parseCsv, readCsv } from "../shared/csv";
+import { homesOf, kindOf, projectSourceUrl, type Row, stageOf, readPermit } from "./projects";
 
 const row: Row = {
   APPROVAL_ID: "PMT-3323380", APPROVAL_TYPE: "Building Permit", APPROVAL_STATUS: "Issued", APPROVAL_CREATE_DATE: "2024-11-15",
@@ -10,11 +10,11 @@ const row: Row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({
+  expect(readPermit(row)?.project).toMatchObject({
     address: "4555 Ohio Street", floors: 4, homes: 16, stage: "approved_to_build", filedOn: "2024-11-15", permittedOn: "2026-06-12",
   });
-  expect(toFiling({ ...row, PROJECT_TITLE: "Test Project" })).toBeNull();
-  expect(toFiling({ ...row, GIS_ADDRESS: "2302 Palm (SB) Av, San Diego, CA" })?.project.address).toBe("2302 Palm Avenue");
+  expect(readPermit({ ...row, PROJECT_TITLE: "Test Project" })).toBeNull();
+  expect(readPermit({ ...row, GIS_ADDRESS: "2302 Palm (SB) Av, San Diego, CA" })?.project.address).toBe("2302 Palm Avenue");
 });
 
 it("follows the status, and drops old applications", () => {
@@ -48,6 +48,11 @@ it("does not take a paragraph of the building code for homes", () => {
 it("links to a page of its own where the permit has one", () => {
   expect(projectSourceUrl({ id: "2593631" })).toBe("https://opendsd.sandiego.gov/Web/Approvals/Details/2593631");
   expect(projectSourceUrl({ id: "PMT-3323380" })).toBe("https://data.sandiego.gov/datasets/development-permits/");
+});
+
+it("reads the last row, also without a line break behind it", () => {
+  expect(parseCsv("a,b\n1,2\n3,4")).toEqual([{ a: "1", b: "2" }, { a: "3", b: "4" }]);
+  expect(parseCsv("\uFEFFa;b\r\n1;\"2;\"\"x\"\"\"\r\n", ";")).toEqual([{ a: "1", b: '2;"x"' }]);
 });
 
 it("readCsv copes with quotes, commas and breaks, wherever a chunk ends", async () => {

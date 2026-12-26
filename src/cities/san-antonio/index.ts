@@ -4,6 +4,7 @@ export const sanAntonio: City = {
   id: "san-antonio",
   name: "San Antonio",
   country: "United States",
+  state: "TX",
   timeZone: "America/Chicago",
   center: { lat: 29.4252, lon: -98.4946 },
   bounds: { south: 29.18, west: -98.81, north: 29.76, east: -98.22 },

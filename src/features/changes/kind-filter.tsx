@@ -5,7 +5,7 @@ import { RadioGroup } from "radix-ui";
 import { memo } from "react";
 import type { ListedProject, ProjectKind } from "@/cities/types";
 import { KindGlyph } from "@/components/kind-glyph";
-import { kinds } from "@/features/explore/view-state";
+import { kinds } from "@/lib/view-state";
 import { snap } from "@/lib/motion";
 
 const EVERY_KIND = "all";
@@ -32,7 +32,7 @@ export const KindFilter = memo(function KindFilter({ projects, value, onChange }
       count: projects.filter((project) => project.kind === kind).length,
     })),
   ];
-  const selected = value ?? EVERY_KIND;
+  const selected = value && projects.some(({ kind }) => kind === value) ? value : EVERY_KIND;
   return (
     <RadioGroup.Root
       aria-label="Show"

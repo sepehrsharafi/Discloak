@@ -1,7 +1,9 @@
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
-import { type Boundary, nameAt } from "../canada-east/boundaries";
-import { fetchRecords, torontoRecordUrl } from "../canada-east/ckan";
+import { fetchRecords, torontoRecordUrl } from "../shared/ckan";
+import { type Boundary, nameAt } from "../shared/shapes";
+import { day, earliest, MONTHS_READ, monthsAgo, roundedPoint } from "../records";
 import { distanceBetween } from "@/lib/geo";
+import { inBatches } from "@/lib/in-turns";
 import { titleCase } from "@/lib/text";
 import {
   type ApplicationRow, APPLICATIONS, fetchApplications, fetchPropertyIds, isSitePlan, kindOfApplication, stageOfApplication,
@@ -15,8 +17,6 @@ const ADDRESS_POINTS = "0b3756af-9caf-4f0f-ac28-9c6617adede4";
 const NEIGHBOURHOODS = "5e6095fc-1bef-4776-887c-28d37f722c51";
 const FORMER_CITIES = "f82dbe76-928e-4cec-8147-a21882f575e2";
 
-/** Older records are mostly abandoned rather than ongoing. */
-const SINCE = "2022-01-01";
 const PROGRESS: Stage[] = ["on_hold", "proposed", "plans_approved", "approved_to_build"];
 
 const PERMIT_COLUMNS = [
@@ -39,8 +39,6 @@ export function projectSourceUrl({ id, address }: Pick<StoredProject, "id" | "ad
   return torontoRecordUrl(PERMITS, { PERMIT_NUM: id }, PERMIT_COLUMNS);
 }
 
-const day = (value: string | null | undefined) => value?.slice(0, 10) || undefined;
-const earliest = (days: (string | undefined)[]) => days.filter((value) => value !== undefined).sort()[0];
 const furthest = (stages: Stage[]) => stages.reduce((a, b) => (PROGRESS.indexOf(b) > PROGRESS.indexOf(a) ? b : a));
 
 type Address = Pick<PermitRow, "STREET_NUM" | "STREET_NAME" | "STREET_TYPE" | "STREET_DIRECTION">;
@@ -50,15 +48,6 @@ const addressLine = (row: Address) =>
     .map((part) => part?.trim() ?? "")
     .filter(Boolean)
     .join(" ");
-
-function groupBy<Item>(items: Item[], keyOf: (item: Item) => string) {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  return [...groups.values()];
-}
 
 /* ---------- Building permits ---------- */
 
@@ -84,7 +73,7 @@ function livePermits(rows: PermitRow[]): LivePermit[] {
     started.set(folder, earliest([started.get(folder), day(row.ISSUED_DATE)]));
   }
   return rows.flatMap((row) => {
-    if ((row.APPLICATION_DATE ?? "") < SINCE && (row.ISSUED_DATE ?? "") < SINCE) return [];
+    if ((row.APPLICATION_DATE ?? "") < monthsAgo(MONTHS_READ) && (row.ISSUED_DATE ?? "") < monthsAgo(MONTHS_READ)) return [];
     const kind = kindOfPermit(row);
     const folder = folderOf(row.PERMIT_NUM ?? "");
     const mayStart = kind === "new_building" && started.has(folder);
@@ -126,7 +115,7 @@ function mergePermits(permits: LivePermit[]): Candidate {
 }
 
 const permitCandidates = (rows: PermitRow[]) =>
-  groupBy(livePermits(rows), ({ row, kind }) => `${kind}|${row.GEO_ID?.trim() || addressLine(row)}`).map(mergePermits);
+  [...Map.groupBy(livePermits(rows), ({ row, kind }) => `${kind}|${row.GEO_ID?.trim() || addressLine(row)}`).values()].map(mergePermits);
 
 /* ---------- Planning applications ---------- */
 
@@ -155,7 +144,7 @@ function toApplication(rows: ApplicationRow[]): Application | null {
   const description = row.DESCRIPTION ?? "";
   const kind = kindOfApplication(description);
   const [x, y] = [Number(row.X), Number(row.Y)];
-  if (!stage || !kind || !row.FOLDERRSN || !/[1-9]/.test(row.STREET_NUM ?? "") || !x || !y || (row.DATE_SUBMITTED ?? "") < SINCE) return null;
+  if (!stage || !kind || !row.FOLDERRSN || !/[1-9]/.test(row.STREET_NUM ?? "") || !x || !y || (row.DATE_SUBMITTED ?? "") < monthsAgo(MONTHS_READ)) return null;
   return {
     project: {
       id: row.FOLDERRSN,
@@ -233,17 +222,13 @@ type AddressRow = { ADDRESS_POINT_ID: number; ADDRESS_FULL: string; geometry: st
 
 const BATCH = 1000;
 
-async function findAddresses(column: "ADDRESS_POINT_ID" | "ADDRESS_FULL", values: (string | number)[]) {
-  const batches = Array.from({ length: Math.ceil(values.length / BATCH) }, (_, i) => values.slice(i * BATCH, (i + 1) * BATCH));
-  const rows: AddressRow[] = [];
-  for (const batch of batches) {
-    rows.push(...(await fetchRecords<AddressRow>("toronto", ADDRESS_POINTS, {
+const findAddresses = (column: "ADDRESS_POINT_ID" | "ADDRESS_FULL", values: (string | number)[]) =>
+  inBatches(values, BATCH, (batch) =>
+    fetchRecords<AddressRow>("toronto", ADDRESS_POINTS, {
       fields: ["ADDRESS_POINT_ID", "ADDRESS_FULL", "geometry"],
       filters: { [column]: batch },
-    })));
-  }
-  return rows;
-}
+    }),
+  );
 
 const pointOf = ({ geometry }: AddressRow): LatLon => {
   const [lon, lat] = (JSON.parse(geometry) as { coordinates: [number, number] }).coordinates;
@@ -265,9 +250,6 @@ async function locatePermits(permits: Candidate[]) {
   }
 }
 
-/** Six digits are about 10 cm. */
-const rounded = (degrees: number) => Number(degrees.toFixed(6));
-
 /** Every new building, demolition and major conversion that is planned or has a permit. */
 export async function downloadProjects(): Promise<StoredProject[]> {
   const [permitRows, applicationRows, neighbourhoods, formerCities] = await Promise.all([
@@ -278,7 +260,7 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   ]);
   const permits = permitCandidates(permitRows);
   await locatePermits(permits);
-  const applications = groupBy(applicationRows, (row) => row["APPLICATION#"] ?? "")
+  const applications = [...Map.groupBy(applicationRows, (row) => row["APPLICATION#"] ?? "").values()]
     .map(toApplication)
     .filter((application) => application !== null);
 
@@ -290,6 +272,6 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     const area = nameAt(neighbourhoods, location);
     const property = propertyIds.get(project.id);
     const id = property ? `${project.id}-${property}` : project.id;
-    return [{ ...project, id, lat: rounded(location.lat), lon: rounded(location.lon), district: titleCase(district), area: area ? [area] : undefined }];
+    return [{ ...project, id, ...roundedPoint(location.lat, location.lon), district: titleCase(district), area: area ? [area] : undefined }];
   });
 }

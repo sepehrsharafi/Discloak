@@ -1,19 +1,17 @@
-import { monthsAgo, positive, roundedPoint } from "../records";
+import { monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { request } from "../canada-east/request";
-import { downloadLayer, quoted, recordPage } from "../united-kingdom/arcgis";
+import { downloadLayer, quoted, recordPage } from "../shared/arcgis";
+import { request } from "../shared/request";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
+import { dayOfTime } from "../united-states/permits";
+import { type Filing, onePerSite, toFiling } from "../united-states/sites";
 import { CERTIFICATES, DEVELOPMENTS, lotIdOf, NEIGHBORHOODS, PERMITS } from "./open-data";
 
 /** Many permits are never closed. Even large buildings are there after four years. */
 const MONTHS_SHOWN = 48;
 /** A certificate soon after the permit still belongs to the building that was there before. */
 const DAYS_TO_BUILD = 180;
-/** The newest edition of the list of large projects. The older ones are history. */
-const EDITION = "2024-2025";
-
 /** The table also names owners and applicants. They are never asked for. */
 const LINKED_COLUMNS = ["PERMIT_ID", "PERMIT_SUBTYPE_NAME", "APPLICATION_STATUS_NAME", "FULL_ADDRESS", "ISSUE_DATE", "SSL"] as const;
 const PERMIT_COLUMNS = [
@@ -96,7 +94,6 @@ const kindOfDevelopment = ({ PROJECTNAME: name }: DevelopmentRow): ProjectKind |
 const siteAddress = (recorded: string | null) =>
   addressFromLine((recorded ?? "").split(",")[0].replace(/^(.* (?:NW|NE|SW|SE)) .*$/, "$1"));
 
-const dayOf = (time: number | null) => (time ? new Date(time).toISOString().slice(0, 10) : undefined);
 const spotKey = (id: string | number | null) => (id ? [`spot ${id}`] : []);
 
 type Known = { neighborhoods: Map<string, string[]>; certificates: Map<string, string> };
@@ -104,53 +101,41 @@ type Known = { neighborhoods: Map<string, string[]>; certificates: Map<string, s
 /** A townhome from a catalogue is described at length, but not counted. */
 const homesOf = (work: string) => homesIn(work) ?? (/\ba[n ].{0,30}\btownho(?:me|use)\b/i.test(work) ? 1 : undefined);
 
-export function fromPermit(row: PermitRow, layer: number, { neighborhoods, certificates }: Known): Filing | null {
+export function fromPermit(row: PermitRow, layer: number, { neighborhoods, certificates }: Known) {
   const kind = kindOfPermit(row);
-  const stage = stageOfPermit(row);
-  const address = siteAddress(row.FULL_ADDRESS);
-  if (!kind || !stage || !address || !row.LATITUDE || !row.LONGITUDE) return null;
   const work = row.DESC_OF_WORK ?? "";
-  const issued = dayOf(row.ISSUE_DATE);
+  const issued = dayOfTime(row.ISSUE_DATE);
   const certified = certificates.get(String(row.MARADDRESSREPOSITORYID));
   const isDone = kind !== "demolition" && certified && issued && Date.parse(certified) - Date.parse(issued) > DAYS_TO_BUILD * 86_400_000;
-  return {
-    keys: [address, ...spotKey(row.MARADDRESSREPOSITORYID)],
-    project: {
-      id: `${layer}-${row.PERMIT_ID}`,
-      kind,
-      stage: isDone ? "finished" : stage,
-      address,
-      district: "Washington",
-      lotId: lotIdOf(row.SSL),
-      floors: kind === "new_building" ? floorsIn(work) : undefined,
-      homes: kind === "new_building" ? homesOf(work) : undefined,
-      permittedOn: issued,
-      area: neighborhoods.get(row.NEIGHBORHOODCLUSTER ?? ""),
-      ...roundedPoint(row.LATITUDE, row.LONGITUDE),
-    },
-  };
+  return toFiling({
+    keys: spotKey(row.MARADDRESSREPOSITORYID),
+    id: `${layer}-${row.PERMIT_ID}`,
+    kind,
+    stage: stageOfPermit(row) && (isDone ? "finished" : stageOfPermit(row)),
+    address: siteAddress(row.FULL_ADDRESS),
+    spot: { lat: row.LATITUDE, lon: row.LONGITUDE },
+    district: "Washington",
+    lotId: lotIdOf(row.SSL),
+    floors: floorsIn(work),
+    homes: homesOf(work),
+    permittedOn: issued,
+    area: neighborhoods.get(row.NEIGHBORHOODCLUSTER ?? ""),
+  });
 }
 
-export function fromDevelopment(row: DevelopmentRow, thisYear?: number): Filing | null {
-  const kind = kindOfDevelopment(row);
-  const stage = stageOfDevelopment(row, thisYear);
-  const address = /block/i.test(row.MAR_MATCHADDRESS ?? "") ? null : siteAddress(row.MAR_MATCHADDRESS);
-  if (!kind || !stage || !address || !row.LATITUDE || !row.LONGITUDE) return null;
-  return {
-    keys: [address, ...spotKey(row.MAR_ID)],
-    project: {
-      id: row.GLOBALID.replace(/[{}]/g, ""),
-      kind,
-      stage,
-      address,
-      district: "Washington",
-      lotId: lotIdOf(row.SSL),
-      // Rooms of a hotel are units too.
-      homes: row.PROJECTTYPE === "Hospitality" ? undefined : positive(row.UNITS),
-      ...roundedPoint(row.LATITUDE, row.LONGITUDE),
-    },
-  };
-}
+export const fromDevelopment = (row: DevelopmentRow, thisYear?: number) =>
+  toFiling({
+    keys: spotKey(row.MAR_ID),
+    id: row.GLOBALID.replace(/[{}]/g, ""),
+    kind: kindOfDevelopment(row),
+    stage: stageOfDevelopment(row, thisYear),
+    address: /block/i.test(row.MAR_MATCHADDRESS ?? "") ? null : siteAddress(row.MAR_MATCHADDRESS),
+    spot: { lat: row.LATITUDE, lon: row.LONGITUDE },
+    district: "Washington",
+    lotId: lotIdOf(row.SSL),
+    // Rooms of a hotel are units too.
+    homes: row.PROJECTTYPE === "Hospitality" ? undefined : positive(row.UNITS),
+  });
 
 /** The layers of the years that count, by number. The numbers follow no order. */
 async function permitLayers() {
@@ -159,12 +144,22 @@ async function permitLayers() {
   return layers.filter(({ name }) => Number(name.match(/^Building Permits - (\d{4})$/)?.[1]) >= Number(monthsAgo(MONTHS_SHOWN).slice(0, 4))).map(({ id }) => id);
 }
 
+/** The large projects in the newest edition of their list, such as "2024-2025". The older ones are history. */
+async function downloadDevelopments() {
+  const rows = await downloadLayer<DevelopmentRow & { REPORT_EDITION_YEAR: string | null }>(DEVELOPMENTS, {
+    where: "1=1",
+    outFields: [...DEVELOPMENT_COLUMNS, "REPORT_EDITION_YEAR"],
+  });
+  const newest = rows.map(({ attributes }) => attributes.REPORT_EDITION_YEAR ?? "").sort().at(-1);
+  return rows.filter(({ attributes }) => attributes.REPORT_EDITION_YEAR === newest);
+}
+
 export async function downloadProjects(): Promise<StoredProject[]> {
   const since = monthsAgo(MONTHS_SHOWN);
   const [layers, clusters, developments, certified] = await Promise.all([
     permitLayers(),
     downloadLayer<{ NAME: string; NBH_NAMES: string }>(NEIGHBORHOODS, { where: "1=1", outFields: ["NAME", "NBH_NAMES"] }),
-    downloadLayer<DevelopmentRow>(DEVELOPMENTS, { where: `REPORT_EDITION_YEAR='${EDITION}'`, outFields: DEVELOPMENT_COLUMNS }),
+    downloadDevelopments(),
     downloadLayer<{ MAR_ID: number | null; ISSUE_DATE: number }>(CERTIFICATES, {
       where: `ISSUE_DATE>=DATE '${since}'`,
       outFields: ["MAR_ID", "ISSUE_DATE"],
@@ -172,7 +167,7 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   ]);
   const certificates = new Map<string, string>();
   for (const { attributes: { MAR_ID, ISSUE_DATE } } of certified) {
-    const day = dayOf(ISSUE_DATE)!;
+    const day = dayOfTime(ISSUE_DATE)!;
     if (MAR_ID && day > (certificates.get(String(MAR_ID)) ?? "")) certificates.set(String(MAR_ID), day);
   }
   const neighborhoods = new Map(clusters.map(({ attributes: { NAME, NBH_NAMES } }) => [NAME, NBH_NAMES.split(/,\s*/)]));

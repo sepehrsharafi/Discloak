@@ -4,6 +4,7 @@ export const fortWorth: City = {
   id: "fort-worth",
   name: "Fort Worth",
   country: "United States",
+  state: "TX",
   timeZone: "America/Chicago",
   center: { lat: 32.7532, lon: -97.3327 },
   bounds: { south: 32.55, west: -97.6, north: 33.05, east: -97.03 },

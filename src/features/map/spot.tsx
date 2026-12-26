@@ -7,8 +7,7 @@ import type { LatLon, Place } from "@/cities/types";
 import { YouDot } from "@/components/you-dot";
 import { distanceBetween, isNextDoor } from "@/lib/geo";
 import { easeGlide } from "@/lib/motion";
-import type { Arrival } from "@/features/explore/journey";
-import { OPENING_TIME } from "@/features/start/cloak";
+import { type Arrival, OPENING_TIME } from "@/lib/journey";
 import { aroundCircle, cameraFor, closeIn, middleOf, type Padding, prepare, settle } from "./camera";
 import { circleOn } from "./circle-layer";
 import { useMap } from "./map-context";
@@ -134,7 +133,6 @@ export function Spot({ place, distance, padding, landed, arrival, searching, loo
     let flight: Subscription | undefined;
 
     const camera = cameraFor(map, aroundCircle({ lat, lon }, distance), padding);
-    if (!camera) return;
     const before = landing.current && isNextDoor(landing.current.at, { lat, lon }) ? landing.current : null;
 
     const show = (at: LatLon, reach: number) => {

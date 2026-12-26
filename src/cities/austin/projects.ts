@@ -1,12 +1,10 @@
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
+import { type Filing, onePerSite, toFiling } from "../united-states/sites";
 import { austin, datasets } from "./open-data";
 
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 /** A site plan is good for three years. */
 const MONTHS_PLAN_LASTS = 36;
@@ -75,52 +73,35 @@ export const siteAddress = (location = "") =>
       .replace(/ (US \d+) HWY$/, " $1"),
   );
 
-export function fromPermit(row: PermitRow): Filing | null {
-  const kind = kindOfPermit(row);
-  const stage = stageOfPermit(row);
-  const address = siteAddress(row.permit_location ?? row.original_address1);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
-  const isNew = kind === "new_building";
-  return {
-    keys: [address],
-    project: {
-      id: row.permit_number,
-      kind,
-      stage,
-      address,
-      district: "Austin",
-      floors: isNew ? positive(row.number_of_floors) : undefined,
-      // Shops and offices have one home in the records too.
-      homes: isNew && HOMES_CLASS.test(row.permit_class) ? positive(row.housing_units) : undefined,
-      filedOn: day(row.applieddate),
-      permittedOn: day(row.issue_date),
-      ...roundedPoint(lat, lon),
-    },
-  };
-}
+export const fromPermit = (row: PermitRow) =>
+  toFiling({
+    id: row.permit_number,
+    kind: kindOfPermit(row),
+    stage: stageOfPermit(row),
+    address: siteAddress(row.permit_location ?? row.original_address1),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Austin",
+    floors: positive(row.number_of_floors),
+    // Shops and offices have one home in the records too.
+    homes: HOMES_CLASS.test(row.permit_class) ? positive(row.housing_units) : undefined,
+    filedOn: day(row.applieddate),
+    permittedOn: day(row.issue_date),
+  });
 
-export function fromPlan(row: PlanRow): Filing | null {
-  const stage = stageOfPlan(row);
+export function fromPlan(row: PlanRow) {
   const street = [row.street_prefix, row.street_name, row.street_type].filter(Boolean).join(" ");
-  const address = siteAddress(`${row.street_number ?? ""} ${street}`);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
   const work = row.description_of_work ?? "";
-  if (!stage || !address || !lat || !lon || !isNewBuilding(`${row.proposed_land_use ?? ""}. ${work}`)) return null;
-  return {
-    keys: [address],
-    project: {
-      id: `plan-${row.folderrsn}`,
-      kind: "new_building",
-      stage,
-      address,
-      district: "Austin",
-      floors: floorsIn(work),
-      homes: homesIn(work),
-      filedOn: day(row.application_start_date),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    id: `plan-${row.folderrsn}`,
+    kind: isNewBuilding(`${row.proposed_land_use ?? ""}. ${work}`) ? "new_building" : null,
+    stage: stageOfPlan(row),
+    address: siteAddress(`${row.street_number ?? ""} ${street}`),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Austin",
+    floors: floorsIn(work),
+    homes: homesIn(work),
+    filedOn: day(row.application_start_date),
+  });
 }
 
 /** Each building of a complex has its own permit and its own homes. Together they are what comes to the street. */
@@ -135,11 +116,11 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   const [permits, plans] = await Promise.all([
     austin.fetchAllRows<PermitRow>(datasets.permits, {
       select: PERMIT_COLUMNS.join(","),
-      where: `permittype = 'BP' and issue_date >= '${ISSUED_SINCE}' and work_class in ('New', 'Shell', 'Demolition')`,
+      where: `permittype = 'BP' and issue_date >= '${monthsAgo(MONTHS_READ)}' and work_class in ('New', 'Shell', 'Demolition')`,
     }),
     austin.fetchAllRows<PlanRow>(datasets.sitePlans, {
       select: PLAN_COLUMNS.join(","),
-      where: `case_type = 'Site Plan' and application_start_date >= '${ISSUED_SINCE}'`,
+      where: `case_type = 'Site Plan' and application_start_date >= '${monthsAgo(MONTHS_READ)}'`,
     }),
   ]);
   return onePerSite([...withWholeSite(permits.flatMap((row) => fromPermit(row) ?? [])), ...plans.flatMap((row) => fromPlan(row) ?? [])]);

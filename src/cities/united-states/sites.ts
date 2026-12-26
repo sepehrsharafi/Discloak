@@ -1,5 +1,5 @@
-import { earliest, groupBySharedKeys, largest, monthsAgo } from "../records";
-import type { Stage, StoredProject } from "../types";
+import { earliest, groupBySharedKeys, largest, monthsAgo, roundedPoint } from "../records";
+import type { ProjectKind, Stage, StoredProject } from "../types";
 
 /** One record about a site. A site often has several: for the plans, the foundation and the building. */
 export type Filing = {
@@ -7,6 +7,28 @@ export type Filing = {
   /** Whatever tells that two records are about the same site: an address, a lot, a permit number. */
   keys: string[];
 };
+
+type Known = Omit<StoredProject, "kind" | "stage" | "address" | "lat" | "lon"> & {
+  kind: ProjectKind | null;
+  stage: Stage | null;
+  address: string | null | undefined;
+  spot: { lat?: number | null; lon?: number | null } | undefined;
+  /** The one name the city has for this part of town. */
+  neighborhood?: string | null;
+  /** Whatever else tells which site it is about. Its address always does. */
+  keys?: string[];
+};
+
+/** What a record says, as a filing. Null when it is not about a building, or nobody knows where that is. */
+export function toFiling({ kind, stage, address, district, spot, neighborhood, keys = [], floors, homes, ...rest }: Known): Filing | null {
+  if (!kind || !stage || !address || !spot?.lat || !spot.lon) return null;
+  // What is torn down has no floors or homes to come.
+  const size = kind === "demolition" ? {} : { floors, homes };
+  const area = neighborhood ? { area: [neighborhood] } : {};
+  const project = { ...rest, kind, stage, address, district, ...size, ...area, ...roundedPoint(spot.lat, spot.lon) };
+  // The same address can exist in two parts of a city.
+  return { keys: [`${address}, ${district}`, ...keys], project };
+}
 
 const FURTHEST_FIRST: Stage[] = ["approved_to_build", "plans_approved", "proposed", "on_hold"];
 /** Demolition permits often stay open in the records long after the building is gone. */

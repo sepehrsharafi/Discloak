@@ -4,6 +4,7 @@ export const sanDiego: City = {
   id: "san-diego",
   name: "San Diego",
   country: "United States",
+  state: "CA",
   timeZone: "America/Los_Angeles",
   center: { lat: 32.7174, lon: -117.1611 },
   bounds: { south: 32.53, west: -117.29, north: 33.12, east: -116.9 },

@@ -4,6 +4,7 @@ export const chicago: City = {
   id: "chicago",
   name: "Chicago",
   country: "United States",
+  state: "IL",
   timeZone: "America/Chicago",
   center: { lat: 41.8837, lon: -87.6325 },
   bounds: { south: 41.64, west: -87.95, north: 42.03, east: -87.52 },

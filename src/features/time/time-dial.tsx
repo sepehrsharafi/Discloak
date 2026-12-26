@@ -19,7 +19,7 @@ type Props = {
   onOpen: () => void;
   onClose: () => void;
   /** Called with the year the slider comes to rest on. */
-  onSettle: (year: number) => void;
+  onSettle?: (year: number) => void;
 };
 
 /** A button that unfolds into a slider across a hundred years of aerial photos. */
@@ -74,7 +74,7 @@ export function TimeDial({ years, place, position, open, onOpen, onClose, onSett
   );
 }
 
-type TrackProps = Pick<Props, "years" | "position"> & Partial<Pick<Props, "onSettle">>;
+type TrackProps = Pick<Props, "years" | "position" | "onSettle">;
 
 export function YearTrack({ years, position, onSettle }: TrackProps) {
   const last = years.length - 1;

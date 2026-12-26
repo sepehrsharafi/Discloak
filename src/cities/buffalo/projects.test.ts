@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, plainWork, projectSourceUrl, toFiling } from "./projects";
+import { kindOf, plainWork, projectSourceUrl, readPermit } from "./projects";
 
 const row = {
   apno: "GC26-1", aptype: "GC", issued: "2026-10-27T00:00:00.000", stname: "235 HARTWELL", units_added: "2", neighborhood: "Kensington-Bailey",
@@ -7,7 +7,7 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({ address: "235 Hartwell", floors: 2, homes: 2, permittedOn: "2026-10-27", area: ["Kensington-Bailey"] });
+  expect(readPermit(row)?.project).toMatchObject({ address: "235 Hartwell", floors: 2, homes: 2, permittedOn: "2026-10-27", area: ["Kensington-Bailey"] });
   expect(plainWork(row.descofwork)).toBe("ERECT A 2-STORY FRAME 2-FAMILY DWELLING.");
 });
 

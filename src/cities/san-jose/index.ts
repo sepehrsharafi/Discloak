@@ -4,6 +4,7 @@ export const sanJose: City = {
   id: "san-jose",
   name: "San Jose",
   country: "United States",
+  state: "CA",
   timeZone: "America/Los_Angeles",
   center: { lat: 37.3382, lon: -121.8863 },
   bounds: { south: 37.12, west: -122.05, north: 37.47, east: -121.58 },

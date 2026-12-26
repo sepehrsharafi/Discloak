@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homesOf, kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { homesOf, kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   permit_number: "BLD2026-19746", application_type: "Building Permit", worktype: "New", plan_review_type: "Residential 1/2", application_status: "Open",
@@ -9,8 +9,8 @@ const row = {
 const spot = { lat: 28.57, lon: -81.41 };
 
 it("reads a permit and looks up where it is", () => {
-  expect(toFiling(row, () => spot)?.project).toMatchObject({ address: "2005 Brengle Avenue", homes: 1, permittedOn: "2026-08-27", area: ["Meridian Park"], ...spot });
-  expect(toFiling({ ...row, permit_address: "No Address" }, () => spot)).toBeNull();
+  expect(readPermit(row, () => spot)?.project).toMatchObject({ address: "2005 Brengle Avenue", homes: 1, permittedOn: "2026-08-27", area: ["Meridian Park"], ...spot });
+  expect(readPermit({ ...row, permit_address: "No Address" }, () => spot)).toBeNull();
 });
 
 it("does not take a plot for a number of homes", () => {

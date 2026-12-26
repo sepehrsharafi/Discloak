@@ -1,5 +1,5 @@
 import type { Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage } from "../shared/arcgis";
 import { isRecent, toSite } from "../united-kingdom/council-projects";
 import { toProjects, withoutRepeats } from "../united-kingdom/sites";
 import { districtOf } from "./borders";

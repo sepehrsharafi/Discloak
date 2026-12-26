@@ -4,7 +4,7 @@ import type { Map } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type ReactNode, useCallback, useState } from "react";
 import { defaultCity } from "@/cities";
-import { NEIGHBORHOOD, startOf } from "@/features/explore/journey";
+import { NEIGHBORHOOD, startOf } from "@/lib/journey";
 import { MapContext } from "./map-context";
 import { createStyle } from "./style";
 
@@ -38,7 +38,7 @@ function createMap(maplibre: MapLibre, container: HTMLElement) {
     pitchWithRotate: false,
     // Three pixels per point take more than twice the work of two, and look the same on a map.
     pixelRatio: devicePixelRatio > 2 ? 2 : undefined,
-    // Fine for private use. A public site has to credit OpenStreetMap, OpenMapTiles and OpenFreeMap.
+    // Ours looks like the rest of the site. See `map-credit.tsx`.
     attributionControl: false,
   });
   map.touchZoomRotate.disableRotation();

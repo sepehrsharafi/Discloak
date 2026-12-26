@@ -1,14 +1,12 @@
-import { positive, roundedPoint } from "../records";
+import { MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../shared/arcgis";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { dayOfTime, isMinor, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { minneapolis } from ".";
 
 const PERMITS = "https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/CCS_Permits/FeatureServer/0";
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 const MAJOR_CONVERSION_HOMES = 5;
 
 /** The table also names applicants, and people in its comments. */
@@ -49,40 +47,32 @@ export function kindOf(row: Pick<Row, "permitType" | "workType" | "occupancyType
   return Number(row.dwellingUnitsNew) >= MAJOR_CONVERSION_HOMES ? "conversion" : null;
 }
 
-export function toFiling(row: Row, shape?: Shape): Filing | null {
+export function readPermit(row: Row, shape?: Shape) {
   const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.Display);
-  const spot = centerOf(shape);
-  if (!kind || !stage || !address || !spot) return null;
   const work = row.comments ?? "";
-  const isDemolition = kind === "demolition";
   // "NUMBER OF STORIES:   2"
   const floors = positive(work.match(/number of stories:\s*(\d{1,2})\b/i)?.[1]) ?? floorsIn(work);
-  return {
-    keys: [address],
-    project: {
-      id: row.permitNumber,
-      kind,
-      stage,
-      address,
-      district: "Minneapolis",
-      floors: kind === "new_building" ? floors : undefined,
-      homes: isDemolition ? undefined : (positive(row.dwellingUnitsNew) ?? HOMES[row.occupancyType ?? ""] ?? homesIn(work)),
-      permittedOn: dayOfTime(row.issueDate),
-      area: row.Neighborhoods_Desc ? [row.Neighborhoods_Desc] : undefined,
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  return toFiling({
+    id: row.permitNumber,
+    kind,
+    stage: stageOf(row),
+    address: siteAddress(row.Display),
+    spot: centerOf(shape),
+    district: "Minneapolis",
+    floors: kind === "new_building" ? floors : undefined,
+    homes: positive(row.dwellingUnitsNew) ?? HOMES[row.occupancyType ?? ""] ?? homesIn(work),
+    permittedOn: dayOfTime(row.issueDate),
+    neighborhood: row.Neighborhoods_Desc,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await downloadLayer<Row>(PERMITS, {
     where:
-      `issueDate>=DATE '${ISSUED_SINCE}' AND ((permitType IN ('Res','Commercial') AND workType IN ('New','Conversion','Remodel')) ` +
+      `issueDate>=DATE '${monthsAgo(MONTHS_READ)}' AND ((permitType IN ('Res','Commercial') AND workType IN ('New','Conversion','Remodel')) ` +
       `OR permitType='Wrecking')`,
     outFields: COLUMNS,
     shapes: true,
   });
-  return projectsIn(minneapolis, rows.flatMap(({ attributes, geometry }) => toFiling(attributes, geometry) ?? []));
+  return projectsIn(minneapolis, rows.flatMap(({ attributes, geometry }) => readPermit(attributes, geometry) ?? []));
 }

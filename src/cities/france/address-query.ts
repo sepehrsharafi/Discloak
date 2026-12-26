@@ -1,3 +1,4 @@
+import { typingMistakes } from "@/streets/typing-mistakes";
 import { districtFromPostcode, type Commune } from "./communes";
 import { streetKey, withoutAccents } from "./streets";
 
@@ -43,22 +44,9 @@ export function readAddressQuery(commune: Commune, query: string): AddressQuery 
   return { text: text.replace(/[ ,]+/g, " ").trim(), district };
 }
 
-/** The number of letters to change, add or drop to get from one word to the other. */
-function typos(one: string, other: string) {
-  let row = Array.from({ length: other.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= one.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= other.length; j++) {
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (one[i - 1] === other[j - 1] ? 0 : 1));
-    }
-    row = next;
-  }
-  return row[other.length];
-}
-
 const isSameWord = (typed: string, known: string) => {
   const allowed = /\d/.test(typed) || typed.length < 4 ? 0 : typed.length < 8 ? 1 : 2;
-  return typed === known || (allowed > 0 && typos(typed, known) <= allowed);
+  return typed === known || typingMistakes(typed, known, allowed) <= allowed;
 };
 
 /**

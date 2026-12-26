@@ -3,7 +3,8 @@ import { animate } from "motion/react";
 import type { LatLon } from "@/cities/types";
 import { boundsAround } from "@/lib/geo";
 import type { Look } from "./outline";
-import { addOverlay, createProgram, WHOLE_SCREEN } from "./overlay";
+import { createProgram } from "@/lib/webgl";
+import { addOverlay, WHOLE_SCREEN } from "./overlay";
 
 const LINE_WIDTH = 2.5;
 

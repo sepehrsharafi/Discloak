@@ -4,6 +4,7 @@ export const denver: City = {
   id: "denver",
   name: "Denver",
   country: "United States",
+  state: "CO",
   timeZone: "America/Denver",
   center: { lat: 39.7392, lon: -104.9903 },
   bounds: { south: 39.61, west: -105.11, north: 39.92, east: -104.6 },

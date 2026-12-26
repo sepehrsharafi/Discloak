@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   FOLDERYEAR: "26", FOLDERSEQUENCE: "100401", FOLDERTYPE: "RP", STATUSDESC: "Issued", SUBDESC: "Single-Family", WORKDESC: "New Construction",
@@ -7,7 +7,7 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row, { x: -97.18, y: 32.72 })?.project).toMatchObject({
+  expect(readPermit(row, { x: -97.18, y: 32.72 })?.project).toMatchObject({
     id: "26-100401", address: "4719 Stags Leap Lane", homes: 1, stage: "approved_to_build", permittedOn: "2026-12-23",
   });
 });

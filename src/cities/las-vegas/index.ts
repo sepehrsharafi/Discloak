@@ -7,6 +7,7 @@ export const lasVegas: City = {
   id: "las-vegas",
   name: "Las Vegas",
   country: "United States",
+  state: "NV",
   timeZone: "America/Los_Angeles",
   center: { lat: 36.1716, lon: -115.1391 },
   bounds: { south: 36.12, west: -115.43, north: 36.39, east: -115.06 },

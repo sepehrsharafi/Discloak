@@ -4,6 +4,7 @@ export const dallas: City = {
   id: "dallas",
   name: "Dallas",
   country: "United States",
+  state: "TX",
   timeZone: "America/Chicago",
   center: { lat: 32.7767, lon: -96.797 },
   bounds: { south: 32.61, west: -97, north: 33.03, east: -96.46 },

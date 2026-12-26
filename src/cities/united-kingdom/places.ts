@@ -1,6 +1,6 @@
 import { distanceBetween } from "@/lib/geo";
 import type { City, LatLon, Place } from "../types";
-import { housesAt, searchStreets, type Spot } from "./photon";
+import { housesAt, searchStreets, type Spot } from "../shared/photon";
 import { completePostcode, lookUpPostcodes, nearestPostcodes, type Postcode } from "./postcodes";
 
 /** A click farther than this from any address was not meant for one. */
@@ -100,14 +100,14 @@ export function placeFinder({ bounds, districtOf, records }: Options) {
   }
 
   return {
-    async fetchPlaces(query: string): Promise<Place[]> {
+    async searchPlaces(query: string): Promise<Place[]> {
       const text = query.trim().replace(/\s+/g, " ");
       if (POSTCODE_START.test(text)) return searchPostcodes(text);
       return (await toPlaces(await searchAddresses(text))).slice(0, MOST_RESULTS);
     },
 
     /** The nearest address, or the postcode where no address is known. */
-    async fetchPlaceAt(point: LatLon): Promise<Place | null> {
+    async placeAt(point: LatLon): Promise<Place | null> {
       const [[postcode], houses] = await Promise.all([
         nearestPostcodes([point], 1000),
         fromAny([

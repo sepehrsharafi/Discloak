@@ -1,5 +1,5 @@
 import type { Lobbying } from "@/cities/types";
-import { SelfCard } from "@/components/card";
+import { Card } from "@/components/card";
 import { Facts } from "@/components/facts";
 import { SourceLink } from "@/components/source-link";
 import { dollars, yearsText } from "@/lib/describe";
@@ -35,7 +35,7 @@ function Entry({ entry }: { entry: Lobbying }) {
   if (!client) who = `Lobbied about this address, ${when}. The filings do not say for whom.`;
   else if (client === firm) who = `${totalPaid > 0 ? "Spent by" : "Lobbied by"} ${client} itself, ${when}`;
   return (
-    <SelfCard
+    <Card
       summary={
         <>
           <span className="block font-semibold">{totalPaid > 0 ? dollars(totalPaid) : firm}</span>
@@ -53,7 +53,7 @@ function Entry({ entry }: { entry: Lobbying }) {
           ["Source", <SourceLink key="source" href={sourceUrl}>City lobbying filings</SourceLink>],
         ]}
       />
-    </SelfCard>
+    </Card>
   );
 }
 

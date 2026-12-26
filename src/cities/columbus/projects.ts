@@ -1,13 +1,11 @@
-import { positive, roundedPoint } from "../records";
+import { MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../shared/arcgis";
 import { dayOfTime, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { columbus } from ".";
 
 const PERMITS = "https://services1.arcgis.com/9yy6msODkIBzkUXU/arcgis/rest/services/Building_Permits/FeatureServer/0";
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 
 /** The table also names applicants. They are never asked for. */
 const COLUMNS = [
@@ -40,32 +38,23 @@ export function kindOf(row: Pick<Row, "B1_PER_SUB_TYPE" | "VALUE_DESC">): Projec
 
 const isHome = (description: string | null) => /famil/i.test(description ?? "");
 
-export function toFiling(row: Row, shape?: Shape): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.SITE_ADDRESS);
-  const spot = centerOf(shape);
-  if (!kind || !stage || !address || !spot) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.B1_ALT_ID,
-      kind,
-      stage,
-      address,
-      district: "Columbus",
-      homes: kind === "new_building" && isHome(row.VALUE_DESC) ? positive(row.UNITS) : undefined,
-      permittedOn: dayOfTime(row.ISSUED_DT),
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
-}
+export const readPermit = (row: Row, shape?: Shape) =>
+  toFiling({
+    id: row.B1_ALT_ID,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.SITE_ADDRESS),
+    spot: centerOf(shape),
+    district: "Columbus",
+    homes: isHome(row.VALUE_DESC) ? positive(row.UNITS) : undefined,
+    permittedOn: dayOfTime(row.ISSUED_DT),
+  });
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await downloadLayer<Row>(PERMITS, {
-    where: `ISSUED_DT>=DATE '${ISSUED_SINCE}' AND B1_PER_GROUP='Building' AND (B1_PER_CATEGORY='New Structure' OR B1_PER_SUB_TYPE='Demolition')`,
+    where: `ISSUED_DT>=DATE '${monthsAgo(MONTHS_READ)}' AND B1_PER_GROUP='Building' AND (B1_PER_CATEGORY='New Structure' OR B1_PER_SUB_TYPE='Demolition')`,
     outFields: COLUMNS,
     shapes: true,
   });
-  return projectsIn(columbus, rows.flatMap(({ attributes, geometry }) => toFiling(attributes, geometry) ?? []));
+  return projectsIn(columbus, rows.flatMap(({ attributes, geometry }) => readPermit(attributes, geometry) ?? []));
 }

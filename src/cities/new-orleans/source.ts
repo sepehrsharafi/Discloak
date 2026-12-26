@@ -1,4 +1,5 @@
-import { americanSource } from "../united-states/source";
+import type { CitySource } from "../types";
+import { placeAt, searchPlaces } from "./places";
 import { projectSourceUrl } from "./projects";
 
-export const newOrleansSource = americanSource("new-orleans", projectSourceUrl);
+export const source: CitySource = { projectSourceUrl, searchPlaces, placeAt };

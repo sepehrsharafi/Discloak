@@ -1,4 +1,5 @@
-import { frenchSource } from "../france/source";
+import { frenchLookups } from "../france/lookups";
+import type { CitySource } from "../types";
 import { projectSourceUrl } from "./projects";
 
-export const parisSource = frenchSource("paris", projectSourceUrl);
+export const source: CitySource = { projectSourceUrl, ...frenchLookups("paris") };

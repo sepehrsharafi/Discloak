@@ -13,6 +13,7 @@ export const sydney: City = {
   name: "Sydney",
   country: "Australia",
   timeZone: "Australia/Sydney",
+  osmBorder: false,
   center: { lat: -33.8688, lon: 151.2093 },
   // From Campbelltown to Brooklyn on the Hawkesbury, and from the Nepean to the sea.
   bounds: { south: -34.25, west: 150.55, north: -33.4, east: 151.36 },

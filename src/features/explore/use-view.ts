@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { readView, type ViewState, viewHref } from "./view-state";
+import { readView, type ViewState, viewHref } from "@/lib/view-state";
 
 /** Marks a step in the history that was opened from the one right before it. */
 const isOnTop = () => Boolean(window.history.state?.onTop);

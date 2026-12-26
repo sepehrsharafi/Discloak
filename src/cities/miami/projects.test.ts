@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { lotIdOf } from "./owners";
-import { homesOf, kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { homesOf, kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   PermitNumber: "BD24028557001B001", ScopeofWork: "NEW CONSTRUCTION", WorkItems: "SINGLE FAMILY RESIDENCE", BuildingPermitStatusDescription: "Active",
@@ -9,13 +9,13 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({
+  expect(readPermit(row)?.project).toMatchObject({
     address: "4830 NW 15th Avenue", homes: 1, lotId: "0131230150940", filedOn: "2024-12-04", permittedOn: "2025-05-19",
   });
 });
 
 it("drops a permit with a pin outside the city", () => {
-  expect(toFiling({ ...row, Latitude: 26.869, Longitude: -81.323 })).toBeNull();
+  expect(readPermit({ ...row, Latitude: 26.869, Longitude: -81.323 })).toBeNull();
 });
 
 it("tells buildings from pools and paving", () => {

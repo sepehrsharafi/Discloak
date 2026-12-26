@@ -42,6 +42,9 @@ export function monthsAgo(months: number, today = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+/** Older filings have mostly run out, were abandoned, or are long finished. */
+export const MONTHS_READ = 60;
+
 export const day = (value?: string | null) => value?.slice(0, 10) || undefined;
 
 export const positive = (value?: string | number | null) => {
@@ -63,6 +66,10 @@ export function largest(values: (number | undefined)[]) {
 }
 
 export const earliest = (dates: (string | undefined)[]) => known(dates).sort().at(0);
+
+/** Most frequent first. */
+export const byFrequency = (items: string[]) =>
+  [...Map.groupBy(items, (item) => item)].sort(([, a], [, b]) => b.length - a.length).map(([item]) => item);
 
 /** Six decimals are 10 cm. More only makes the file bigger. */
 export const roundedPoint = (lat: number, lon: number): LatLon => ({

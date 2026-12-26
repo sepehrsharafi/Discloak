@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homesOf, kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { homesOf, kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const building = {
   permitnumber: "CP-2026-003608", permittype: "Building", typeofwork: "New Construction", status: "Issued", address: "2507 ALMOND ST",
@@ -9,7 +9,7 @@ const building = {
 const zoning = { ...building, permitnumber: "ZP-2026-005500", permittype: "Zoning", units: null, stories: null };
 
 it("reads a building permit", () => {
-  expect(toFiling(building)?.project).toMatchObject({
+  expect(readPermit(building)?.project).toMatchObject({
     address: "2507 Almond Street", floors: 5, homes: 155, lotId: "885810700", stage: "approved_to_build", permittedOn: "2026-09-10",
   });
 });

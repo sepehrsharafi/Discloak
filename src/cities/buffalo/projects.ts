@@ -1,17 +1,15 @@
-import { openDataPortal } from "../canada-west/soda";
-import { day, positive, roundedPoint } from "../records";
+import { openDataPortal } from "../shared/socrata";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, StoredProject } from "../types";
 import { addressLayers } from "../united-states/address-layers";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { isNewBuilding, isProbablyDone, isWholeDemolition, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { withWholeStreets } from "../united-states/whole-streets";
 import { buffalo } from ".";
 
 const portal = openDataPortal("data.buffalony.gov");
 const PERMITS = "9p2d-f3yt";
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 const MAJOR_CONVERSION_HOMES = 5;
 
 /** The table also names applicants, and people in its descriptions. */
@@ -39,36 +37,31 @@ export function kindOf(row: Pick<Row, "aptype" | "descofwork" | "units_added">):
   return Number(row.units_added) >= MAJOR_CONVERSION_HOMES ? "conversion" : null;
 }
 
-export function toFiling(row: Row): Filing | null {
+export function readPermit(row: Row) {
   const kind = kindOf(row);
-  // The city leaves out whether it is a street or an avenue.
-  const address = siteAddress(row.stname);
   const permittedOn = day(row.issued);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !address || !permittedOn || !lat || !lon) return null;
   const work = plainWork(row.descofwork);
   const homes = kind === "demolition" ? undefined : (positive(row.units_added) ?? homesIn(work));
-  return {
-    keys: [address],
-    project: {
-      id: row.apno,
-      kind,
-      stage: isProbablyDone(permittedOn, homes) ? "finished" : "approved_to_build",
-      address,
-      district: "Buffalo",
-      floors: kind === "new_building" ? floorsIn(work) : undefined,
-      homes,
-      permittedOn,
-      area: row.neighborhood ? [row.neighborhood] : undefined,
-      ...roundedPoint(lat, lon),
-    },
-  };
+  if (!permittedOn) return null;
+  return toFiling({
+    id: row.apno,
+    kind,
+    stage: isProbablyDone(permittedOn, homes) ? "finished" : "approved_to_build",
+    // The city leaves out whether it is a street or an avenue.
+    address: siteAddress(row.stname),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Buffalo",
+    floors: kind === "new_building" ? floorsIn(work) : undefined,
+    homes,
+    permittedOn,
+    neighborhood: row.neighborhood,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await portal.fetchAllRows<Row>(PERMITS, {
     select: COLUMNS.join(","),
-    where: `issued >= '${ISSUED_SINCE}' and aptype in ('GC', 'DEMOLITION')`,
+    where: `issued >= '${monthsAgo(MONTHS_READ)}' and aptype in ('GC', 'DEMOLITION')`,
   });
-  return withWholeStreets(addressLayers.buffalo, projectsIn(buffalo, rows.flatMap((row) => toFiling(row) ?? [])));
+  return withWholeStreets(addressLayers.buffalo, projectsIn(buffalo, rows.flatMap((row) => readPermit(row) ?? [])));
 }

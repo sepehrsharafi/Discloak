@@ -87,7 +87,7 @@ async function askGeosearch(endpoint: string, params: Record<string, string>) {
 type Found = Awaited<ReturnType<typeof askGeosearch>>[number];
 const toPlace = ({ name, district, lat, lon, lotId }: Found): Place => ({ label: addressOfLine(name), district, lat, lon, lotId });
 
-export async function fetchPlaces(query: string) {
+export async function searchPlaces(query: string) {
   const text = withoutUnit(query);
   // Twice the usual number, because many of them are the same address.
   return oneSpellingEach(await askGeosearch("autocomplete", { text, size: "20" }), text).map(toPlace);
@@ -111,7 +111,7 @@ async function placeOfLot(lot: Lot, building: number | null, clicked: LatLon & {
 }
 
 /** The address of the lot under a click. In a street or a park, that of the closest door, if there is one close by. */
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const [lot, building] = await Promise.all([lotAt(point), buildingAt(point)]);
   if (lot && (building || distanceBetween(point, lot) <= CLOSE_ENOUGH)) {
     const place = await placeOfLot(lot, building, point);

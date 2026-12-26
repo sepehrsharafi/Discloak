@@ -7,6 +7,7 @@ export const pittsburgh: City = {
   id: "pittsburgh",
   name: "Pittsburgh",
   country: "United States",
+  state: "PA",
   timeZone: "America/New_York",
   center: { lat: 40.4406, lon: -79.9959 },
   bounds: { south: 40.36, west: -80.1, north: 40.502, east: -79.865 },

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   permit_number: "PMT26-22510", property_address: "17 W UNIVERSITY DR", status: "In Review", type_of_work: "Multi-Family Residential", opened_date: "2026-12-18T00:00:00.000",
@@ -8,7 +8,7 @@ const row = {
 };
 
 it("reads an application", () => {
-  expect(toFiling(row)?.project).toMatchObject({ address: "17 West University Drive", homes: 62, filedOn: "2026-12-18" });
+  expect(readPermit(row)?.project).toMatchObject({ address: "17 West University Drive", homes: 62, filedOn: "2026-12-18" });
 });
 
 it("follows the status", () => {

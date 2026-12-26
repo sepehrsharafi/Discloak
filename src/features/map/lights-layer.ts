@@ -2,7 +2,8 @@ import type { Map } from "maplibre-gl";
 import type { LatLon } from "@/cities/types";
 import { boundsAround, distanceBetween } from "@/lib/geo";
 import { toMercator } from "@/lib/mercator";
-import { addOverlay, createProgram, WHOLE_SCREEN } from "./overlay";
+import { createProgram } from "@/lib/webgl";
+import { addOverlay, WHOLE_SCREEN } from "./overlay";
 
 /** In pixels: each light, and the glow around it. */
 const LIGHT = 4;

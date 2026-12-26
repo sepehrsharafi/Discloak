@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homesOf, kindOf, projectSourceUrl, toFiling } from "./projects";
+import { homesOf, kindOf, projectSourceUrl, readPermit } from "./projects";
 
 const row = {
   Permit__: "2026062693", Permit_Type_Description: "Building Commercial - New", Permit_Subtype_Description: "Restaurant (Full Service)",
@@ -8,10 +8,10 @@ const row = {
 const spot = { x: -86.819354, y: 36.107889 };
 
 it("reads permits and applications", () => {
-  expect(toFiling(row, spot)?.project).toMatchObject({ address: "3827 Cleghorn Avenue", stage: "approved_to_build", permittedOn: "2026-12-22" });
-  expect(toFiling({ ...row, Date_Issued: null, Date_Entered: Date.now() }, spot)?.project.stage).toBe("proposed");
-  expect(toFiling({ ...row, Date_Issued: null, Date_Entered: Date.UTC(2015, 0, 1) }, spot)).toBeNull();
-  expect(toFiling({ ...row, Address: "4420 A PROVIDENCE HTS" }, spot)?.project.address).toBe("4420A Providence Heights");
+  expect(readPermit(row, spot)?.project).toMatchObject({ address: "3827 Cleghorn Avenue", stage: "approved_to_build", permittedOn: "2026-12-22" });
+  expect(readPermit({ ...row, Date_Issued: null, Date_Entered: Date.now() }, spot)?.project.stage).toBe("proposed");
+  expect(readPermit({ ...row, Date_Issued: null, Date_Entered: Date.UTC(2015, 0, 1) }, spot)).toBeNull();
+  expect(readPermit({ ...row, Address: "4420 A PROVIDENCE HTS" }, spot)?.project.address).toBe("4420A Providence Heights");
 });
 
 it("leaves out food trucks, sheds and sales trailers", () => {

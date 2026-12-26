@@ -1,7 +1,7 @@
 import type { LatLon } from "../types";
-import { type Boundary, nameAt, type Shape } from "../canada-east/boundaries";
-import { portals } from "../canada-east/ckan";
-import { request } from "../canada-east/request";
+import { portals } from "../shared/ckan";
+import { request } from "../shared/request";
+import { type Boundary, type Geometry, nameAt } from "../shared/shapes";
 import { slugify } from "@/lib/text";
 
 /** The 19 arrondissements, spelled the way the city does. Its datasets vary in dashes and spaces. */
@@ -26,7 +26,7 @@ const NEIGHBOURHOODS =
 
 async function fetchBoundaries<Properties>(path: string, nameOf: (properties: Properties) => string | undefined) {
   const response = await request(portals.montreal + path, { timeout: 30_000 });
-  const { features } = (await response.json()) as { features: { properties: Properties; geometry: Shape }[] };
+  const { features } = (await response.json()) as { features: { properties: Properties; geometry: Geometry }[] };
   return features.flatMap(({ properties, geometry }): Boundary[] => {
     const name = nameOf(properties);
     return name ? [{ name, shape: geometry }] : [];

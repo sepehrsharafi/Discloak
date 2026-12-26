@@ -1,5 +1,6 @@
 import path from "node:path";
 import { query } from "@/db";
+import { byFrequency } from "../records";
 import type { Lobbying } from "../types";
 import { joinList } from "@/lib/text";
 import type { Registration } from "./registry";
@@ -33,13 +34,6 @@ export function coversAddress(site: string, address: string) {
   if (row.from === wanted.from) return row.letter === wanted.letter || row.to > row.from;
   if (wanted.to > wanted.from && row.from === row.to) return coversAddress(address, site);
   return wanted.from > row.from && wanted.from <= row.to && (wanted.from - row.from) % 2 === 0;
-}
-
-/** Most frequent first. */
-function byFrequency(items: string[]) {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([item]) => item);
 }
 
 const FILLER = /\b(?:the|inc|incorporated|ltd|limited|corp|corporation|llp|lp|company|group|companies|developments?|canada|of)\b/g;

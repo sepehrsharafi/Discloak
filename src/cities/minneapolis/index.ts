@@ -10,6 +10,7 @@ export const minneapolis: City = {
   id: "minneapolis",
   name: "Minneapolis",
   country: "United States",
+  state: "MN",
   timeZone: "America/Chicago",
   center: { lat: 44.9778, lon: -93.265 },
   bounds: { south: 44.89, west: -93.33, north: 45.052, east: -93.19 },

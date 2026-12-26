@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homesOf, kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { homesOf, kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   PERMIT_ID: "BRB26-034420", PERMIT_TYPE: "Construction Project", PERMIT_SUBTYPE: "Building Permits", JOB_DESCRIPTION: "New Building", USE_GROUP_1: "",
@@ -8,7 +8,7 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row, { x: -81.713, y: 41.47926 })?.project).toMatchObject({
+  expect(readPermit(row, { x: -81.713, y: 41.47926 })?.project).toMatchObject({
     address: "4023 Burton Court", floors: 3, stage: "approved_to_build", area: ["Ohio City"], permittedOn: "2026-09-01",
   });
 });

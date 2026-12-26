@@ -10,6 +10,12 @@ const polygonsOf = (shape: Geometry) => (shape.type === "Polygon" ? [shape.coord
 export const contains = (shape: Geometry, point: LatLon) =>
   polygonsOf(shape).some((polygon) => insidePolygon(polygon, point));
 
+/** A part of a city, such as a neighborhood. */
+export type Boundary = { name: string; shape: Geometry };
+
+/** The name of the area around a point, if there is one. */
+export const nameAt = (boundaries: Boundary[], point: LatLon) => boundaries.find(({ shape }) => contains(shape, point))?.name;
+
 /** Meters to the nearest edge, 0 when the point is inside. */
 export function distanceToShape(shape: Geometry, point: LatLon) {
   if (contains(shape, point)) return 0;

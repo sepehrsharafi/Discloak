@@ -2,38 +2,30 @@
 
 import { useMotionValue, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { aerialOf } from "@/cities/aerial";
-import type { City, LatLon, ListedProject, Place, ProjectKind } from "@/cities/types";
-import { DataNote } from "@/components/data-note";
+import { aerialCredit, aerialOf } from "@/cities/aerial";
+import type { City, LatLon, Place, ProjectKind } from "@/cities/types";
 import { Notice } from "@/components/notice";
 import { YouDot } from "@/components/you-dot";
-import type { Found } from "@/features/changes/changes";
-import { KindFilter } from "@/features/changes/kind-filter";
-import { ProjectList } from "@/features/changes/project-list";
+import { type Found, isTooMuch, onlyKind, ProjectOverview } from "@/features/changes/project-overview";
 import { AerialPhotos } from "@/features/map/aerial-photos";
 import { BuildingPicker } from "@/features/map/building-picker";
 import { centeredOn, closeIn, prepare, settle, visibleCorners } from "@/features/map/camera";
 import { useMap, useMapFailed } from "@/features/map/map-context";
-import { MapFailed } from "@/features/map/map-failed";
 import { Miss } from "@/features/map/miss";
 import { Pin } from "@/features/map/pin";
 import { ProjectMarks } from "@/features/map/project-marks";
-import { OPENING_TIME } from "@/features/start/cloak";
 import { boundsOf, readArea, roundOut, writeArea } from "@/lib/area";
 import { contains } from "@/lib/geo";
 import { useWideScreen } from "@/lib/use-media";
 import { type Remote, useRemote } from "@/lib/use-remote";
-import { AddressSearch } from "./address-search";
-import { CityPicker } from "./city-picker";
 import type { ScreenProps } from "./explorer";
-import { type Arrival, NEIGHBORHOOD, startOf } from "./journey";
+import { type Arrival, NEIGHBORHOOD, OPENING_TIME, startOf } from "@/lib/journey";
 import { Logo } from "./logo";
 import { MapControls } from "./map-controls";
-import { Panel, TopBar } from "./panel";
-import { PanelLoading } from "./panel-loading";
+import { MapFrame } from "./map-frame";
 import { useClickedSpot } from "./use-clicked-spot";
 import { useMapPadding } from "./use-map-padding";
-import { browseHref, viewHref } from "./view-state";
+import { browseHref, viewHref } from "@/lib/view-state";
 
 /** From farther away there are too many projects to show. */
 const TOO_FAR = 13;
@@ -45,6 +37,7 @@ const goTo = (href: string) => window.history.pushState(null, "", href);
 export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { city: City }) {
   const wide = useWideScreen();
   const padding = useMapPadding();
+  const map = useMap();
   const mapFailed = useMapFailed();
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [kind, setKind] = useState<ProjectKind>();
@@ -58,10 +51,11 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
   const found = useLatest(useProjectsIn(city, area), city);
 
   const projects = useMemo(() => (area && found.status === "ready" ? found.data.projects : []), [area, found]);
-  const shown = useMemo(() => {
-    const ofKind = projects.filter((project) => project.kind === kind);
-    return ofKind.length > 0 ? ofKind : projects;
-  }, [projects, kind]);
+  const shown = useMemo(() => onlyKind(projects, kind), [projects, kind]);
+  const closer = {
+    label: "Zoom in",
+    onClick: () => map?.easeTo({ zoom: Math.max(NEIGHBORHOOD, map.getZoom() + 1), ...settle }),
+  };
 
   const open = useCallback((place: Place) => goTo(viewHref({ city, place })), [city]);
   const missed = useClickedSpot(city.id, clicked, open, () => setClicked(null));
@@ -74,30 +68,11 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
   );
 
   const aerial = slider ? city.photoYears : aerialOf(city);
-  const cityPicker = (
-    <CityPicker
-      value={city}
-      onChange={(next) => {
-        setSlider(false);
-        setClicked(null);
-        goTo(browseHref(next));
-      }}
-      className={wide ? undefined : "h-12 pr-4 text-small whitespace-nowrap text-quiet"}
-    />
-  );
-  const search = (
-    <AddressSearch
-      city={city}
-      floating={!wide}
-      mark={<YouDot />}
-      onChoose={open}
-      aside={wide ? undefined : cityPicker}
-    />
-  );
+  const showsPhotos = slider || (satellite && aerial.length > 0);
 
   return (
     <>
-      <AerialPhotos years={aerial} position={position} visible={slider || satellite} sliding={slider} />
+      <AerialPhotos years={aerial} position={position} visible={showsPhotos} sliding={slider} />
       {!arrival && !slider && <BuildingPicker city={city} onPick={setClicked} />}
       {!arrival && !slider && (
         <ProjectMarks
@@ -111,55 +86,59 @@ export function Browse({ city, arrival, onDrawn, onArrive }: ScreenProps & { cit
       )}
       {clicked && <Searching at={clicked} />}
       {missed && <Miss at={missed.at}>{missed.reason}</Miss>}
-      {mapFailed && <MapFailed />}
 
-      {!wide && <TopBar arrival={arrival}>{search}</TopBar>}
-      <Panel
+      <MapFrame
+        city={city}
+        onCity={(next) => {
+          setSlider(false);
+          setClicked(null);
+          goTo(browseHref(next));
+        }}
+        search={{ mark: <YouDot />, onChoose: open }}
+        photoCredit={showsPhotos ? aerialCredit(city, slider) : undefined}
         arrival={arrival}
         away={slider}
-        header={
-          <>
-            <div className="mb-3 flex items-center justify-between">
-              <Logo />
-              {cityPicker}
-            </div>
-            {search}
-          </>
-        }
       >
         <div className="space-y-5">
-          <Overview
-            city={city}
-            tooFar={!area}
-            found={found}
-            projects={projects}
-            shown={shown}
-            kind={kind}
-            onKind={setKind}
-            highlighted={highlighted}
-            onHighlight={setHighlighted}
-            onOpen={openProject}
-          />
+          {area ? (
+            <ProjectOverview
+              city={city}
+              found={found}
+              projects={projects}
+              shown={shown}
+              kind={kind}
+              onKind={setKind}
+              highlighted={highlighted}
+              onHighlight={setHighlighted}
+              onOpen={openProject}
+              smaller={closer}
+              empty={
+                <Notice title="All quiet in this area.">
+                  Nothing is being built, torn down or converted here right now. Move the map to look somewhere else.
+                </Notice>
+              }
+            >
+              <p className="text-quiet">Move the map to look around, or click a building to see what is going on next to it.</p>
+            </ProjectOverview>
+          ) : (
+            <Notice title={`This is ${city.name} from far away.`} action={closer}>
+              Move closer to see what is being built.
+            </Notice>
+          )}
           {!wide && <Logo />}
         </div>
-      </Panel>
+      </MapFrame>
 
       {!arrival && !mapFailed && (
         <MapControls
           city={city}
           place={startOf(city)}
           padding={padding}
-          satellite={satellite && aerial.length > 0}
+          satellite={showsPhotos}
           onSatellite={setSatellite}
           slider={slider}
           position={position}
-          onOpenSlider={() => {
-            position.jump(0);
-            setSlider(true);
-          }}
-          onCloseSlider={() => setSlider(false)}
-          // The slider moves by itself, and nothing here has to remember where it stood.
-          onYear={() => {}}
+          onSlider={setSlider}
         />
       )}
     </>
@@ -224,8 +203,6 @@ function useVisibleArea(city: City, arrival: Arrival) {
   );
 }
 
-const isTooMuch = ({ total = 0, projects }: Found) => total > projects.length;
-
 /**
  * The projects in the part of the map that shows. Asks for a little more than
  * that, so a small move of the map has its answer already.
@@ -263,71 +240,5 @@ function Searching({ at }: { at: LatLon }) {
       <YouDot className="relative size-5 ring-4 ring-white" />
       <span className="sr-only">Finding the address</span>
     </Pin>
-  );
-}
-
-type OverviewProps = {
-  city: City;
-  tooFar: boolean;
-  found: Remote<Found>;
-  projects: ListedProject[];
-  shown: ListedProject[];
-  kind?: ProjectKind;
-  onKind: (kind: ProjectKind | undefined) => void;
-  highlighted: string | null;
-  onHighlight: (id: string | null) => void;
-  onOpen: (id: string) => void;
-};
-
-function Overview({ city, tooFar, found, projects, shown, kind, onKind, highlighted, onHighlight, onOpen }: OverviewProps) {
-  const map = useMap();
-  const closer = {
-    label: "Zoom in",
-    onClick: () => map?.easeTo({ zoom: Math.max(NEIGHBORHOOD, map.getZoom() + 1), ...settle }),
-  };
-
-  if (tooFar) {
-    return (
-      <Notice title={`This is ${city.name} from far away.`} action={closer}>
-        Move closer to see what is being built.
-      </Notice>
-    );
-  }
-  if (found.status === "failed") {
-    return (
-      <Notice title="The project list did not load." action={{ label: "Try again", onClick: found.retry }}>
-        Your connection may have dropped for a moment.
-      </Notice>
-    );
-  }
-  if (found.status !== "ready") return <PanelLoading label="Loading what's changing" />;
-
-  if (isTooMuch(found.data)) {
-    return (
-      <Notice title={`${found.data.total!.toLocaleString("en-US")} projects in this area.`} action={closer}>
-        That is too many to show at once.
-      </Notice>
-    );
-  }
-  if (projects.length === 0) {
-    return (
-      <Notice title="All quiet in this area.">
-        Nothing is being built, torn down or converted here right now. Move the map to look somewhere else.
-      </Notice>
-    );
-  }
-  return (
-    <>
-      <p className="text-quiet">Move the map to look around, or click a building to see what is going on next to it.</p>
-      <div className="space-y-2">
-        <KindFilter
-          projects={projects}
-          value={projects.some((project) => project.kind === kind) ? kind : undefined}
-          onChange={onKind}
-        />
-        <ProjectList projects={shown} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} />
-      </div>
-      <DataNote city={city} syncedAt={found.data.syncedAt} />
-    </>
   );
 }

@@ -1,9 +1,10 @@
+import { byFrequency } from "../records";
 import type { Lobbying } from "../types";
 import {
-  byFrequency, groupBy, INDEPENDENT, isLonePerson, isPerson, nameKey, officeName, shortList, topicsIn,
+  INDEPENDENT, isLonePerson, isPerson, nameKey, officeName, shortList, topicsIn,
 } from "../united-states/lobbying";
 import { namesSite, readWanted, roughNames, type Wanted } from "../united-states/named-addresses";
-import { datasets, losAngeles, text } from "./open-data";
+import { datasets, losAngeles, quoted } from "./open-data";
 import { fetchListed } from "./places";
 
 const TIMEOUT = 20_000;
@@ -54,13 +55,13 @@ export const siteName = (location: string) =>
 
 /** One entry per client and firm, the largest payments first. `all` are the projects in the same reports. */
 export function summarize(matched: ProjectRow[], all: ProjectRow[], payments: PaymentRow[], isHere: (location: string) => boolean): Lobbying[] {
-  const [projects, paid] = [groupBy(all, pairKey), groupBy(payments, pairKey)];
-  return [...groupBy(matched.filter((row) => !row.client_first_name && !isPerson(row.client_last_name)), pairKey)]
+  const [projects, paid] = [Map.groupBy(all, pairKey), Map.groupBy(payments, pairKey)];
+  return [...Map.groupBy(matched.filter((row) => !row.client_first_name && !isPerson(row.client_last_name)), pairKey)]
     .map(([key, rows]): Lobbying => {
       const quarters = new Set(rows.map(quarterOf));
       const years = new Map<number, number>([...quarters].map((quarter) => [Number(quarter.slice(0, 4)), 0]));
       const inQuarters = (paid.get(key) ?? []).filter((row) => quarters.has(quarterOf(row)));
-      for (const [quarter, group] of groupBy(inQuarters, quarterOf)) {
+      for (const [quarter, group] of Map.groupBy(inQuarters, quarterOf)) {
         const year = Number(quarter.slice(0, 4));
         if (group.some((row) => row.amount_paid !== undefined)) years.set(year, years.get(year)! + paidInQuarter(group));
       }
@@ -82,7 +83,7 @@ export function summarize(matched: ProjectRow[], all: ProjectRow[], payments: Pa
           datasets.lobbyingPayments,
           isLonePerson(firm) ? LINKED_COLUMNS.filter((column) => column !== "lobbying_firm") : LINKED_COLUMNS,
           // A person's name stays out of the link as well.
-          `${isLonePerson(firm) ? "" : `lobbying_firm=${text(firm)} and `}client_last_name=${text(client)} and report_year in (${[...years.keys()].map((year) => text(String(year))).join(",")})`,
+          `${isLonePerson(firm) ? "" : `lobbying_firm=${quoted(firm)} and `}client_last_name=${quoted(client)} and report_year in (${[...years.keys()].map((year) => quoted(String(year))).join(",")})`,
         ),
       };
     })
@@ -92,7 +93,7 @@ export function summarize(matched: ProjectRow[], all: ProjectRow[], payments: Pa
 /** Whether the same number is on the same street in another direction: 1200 North and 1200 South Grand Avenue. */
 async function hasTwin(wanted: Wanted) {
   const names = roughNames(wanted);
-  const listed = await fetchListed(`hse_nbr=${wanted.number} and (${names.map((name) => `str_nm=${text(name)}`).join(" or ")})`, 50);
+  const listed = await fetchListed(`hse_nbr=${wanted.number} and (${names.map((name) => `str_nm=${quoted(name)}`).join(" or ")})`, 50);
   const directions = listed.flatMap(({ number, street }) => readWanted(`${number} ${street}`)?.direction ?? []);
   return new Set([wanted.direction, ...directions]).size > 1;
 }
@@ -101,7 +102,7 @@ async function hasTwin(wanted: Wanted) {
 export async function fetchLobbying(address: string): Promise<Lobbying[]> {
   const wanted = readWanted(address);
   if (!wanted) return [];
-  const rough = roughNames(wanted).map((name) => `upper(project_location) like ${text(`%${name.replaceAll(" ", "%")}%`)}`).join(" or ");
+  const rough = roughNames(wanted).map((name) => `upper(project_location) like ${quoted(`%${name.replaceAll(" ", "%")}%`)}`).join(" or ");
   const [locations, twin] = await Promise.all([
     losAngeles.fetchRows<{ project_location: string }>(datasets.lobbyingProjects, { select: "distinct project_location", where: rough, limit: 20_000 }, TIMEOUT),
     hasTwin(wanted),
@@ -111,13 +112,13 @@ export async function fetchLobbying(address: string): Promise<Lobbying[]> {
   if (here.length === 0) return [];
   const matched = await losAngeles.fetchRows<ProjectRow>(
     datasets.lobbyingProjects,
-    { select: PROJECT_COLUMNS, where: `project_location in (${here.map(text).join(",")})`, limit: 50_000 },
+    { select: PROJECT_COLUMNS, where: `project_location in (${here.map(quoted).join(",")})`, limit: 50_000 },
     TIMEOUT,
   );
   const pairs = new Map(matched.filter((row) => !row.client_first_name).map((row) => [`${row.lobbying_firm}|${row.client_last_name}`, row]));
   if (pairs.size === 0) return [];
   const samePairs = [...pairs.values()]
-    .map((row) => `(lobbying_firm=${text(row.lobbying_firm)} and client_last_name=${text(row.client_last_name)})`)
+    .map((row) => `(lobbying_firm=${quoted(row.lobbying_firm)} and client_last_name=${quoted(row.client_last_name)})`)
     .join(" or ");
   const [all, payments] = await Promise.all([
     losAngeles.fetchRows<ProjectRow>(

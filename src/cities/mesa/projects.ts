@@ -1,17 +1,15 @@
-import { openDataPortal } from "../canada-west/soda";
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { openDataPortal } from "../shared/socrata";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressLayers } from "../united-states/address-layers";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { isNewBuilding, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { withWholeStreets } from "../united-states/whole-streets";
 import { mesa } from ".";
 
 const portal = openDataPortal("citydata.mesaaz.gov");
 const PERMITS = "dzpk-hxfb";
-/** Older applications are mostly abandoned or long finished. */
-const OPENED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 /** The table also names contractors, and people in its descriptions. */
@@ -43,37 +41,29 @@ export function kindOf(row: Pick<Row, "type_of_work" | "description_of_work">): 
   return isNewBuilding(row.description_of_work) ? "new_building" : null;
 }
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.property_address);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
+export function readPermit(row: Row) {
   const work = row.description_of_work ?? "";
   const isHome = HOUSE.test(row.type_of_work ?? "") || row.type_of_work === "Multi-Family Residential";
-  return {
-    keys: [address],
-    project: {
-      id: row.permit_number,
-      kind,
-      stage,
-      address,
-      district: "Mesa",
-      floors: floorsIn(work),
-      homes: isHome ? (positive(row.number_of_dwelling_units) ?? homesIn(work)) : undefined,
-      filedOn: day(row.opened_date),
-      permittedOn: day(row.issued_date),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    id: row.permit_number,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.property_address),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Mesa",
+    floors: floorsIn(work),
+    homes: isHome ? (positive(row.number_of_dwelling_units) ?? homesIn(work)) : undefined,
+    filedOn: day(row.opened_date),
+    permittedOn: day(row.issued_date),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await portal.fetchAllRows<Row>(PERMITS, {
     select: COLUMNS.join(","),
     where:
-      `opened_date >= '${OPENED_SINCE}' and type_of_work in ('Single Family (Detached)','Single Family (Attached)','Two-Family Duplex',` +
+      `opened_date >= '${monthsAgo(MONTHS_READ)}' and type_of_work in ('Single Family (Detached)','Single Family (Attached)','Two-Family Duplex',` +
       `'Multi-Family Residential','Commercial/Industrial Projects','Other Commercial')`,
   });
-  return withWholeStreets(addressLayers.mesa, projectsIn(mesa, rows.flatMap((row) => toFiling(row) ?? [])));
+  return withWholeStreets(addressLayers.mesa, projectsIn(mesa, rows.flatMap((row) => readPermit(row) ?? [])));
 }

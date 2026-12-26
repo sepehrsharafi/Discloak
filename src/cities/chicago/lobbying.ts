@@ -1,11 +1,12 @@
+import { byFrequency } from "../records";
 import type { Lobbying } from "../types";
 import { companyPhrase, namesCompany, otherSites } from "../new-york/lobbying";
 import { classifyOwner, isCompanyName } from "../new-york/owners";
 import { titleCase } from "@/lib/text";
-import { byFrequency, groupBy, INDEPENDENT, isLonePerson, isPerson, nameKey, readableName, shortList, topicsIn } from "../united-states/lobbying";
+import { INDEPENDENT, isLonePerson, isPerson, nameKey, readableName, shortList, topicsIn } from "../united-states/lobbying";
 import { ownerFrom } from "../united-states/owners";
 import { namesSite, readWanted, roughNames, type Wanted } from "../united-states/named-addresses";
-import { chicago, datasets, text } from "./open-data";
+import { chicago, datasets, quoted } from "./open-data";
 import { recordedOwner } from "./owners";
 
 const TIMEOUT = 20_000;
@@ -38,7 +39,7 @@ export function phrasesFor(owners: string[], street: string) {
 
 /** The last amount reported for each lobbyist and quarter. A payment shared by two lobbyists has one number and counts once. */
 export function paidByYear(rows: PaymentRow[]) {
-  const last = [...groupBy(rows, (row) => `${row.lobbyist_id} ${row.period_start}`).values()].map(
+  const last = [...Map.groupBy(rows, (row) => `${row.lobbyist_id} ${row.period_start}`).values()].map(
     (group) => group.toSorted((a, b) => b.created_date.localeCompare(a.created_date) || b.compensation_id.localeCompare(a.compensation_id))[0],
   );
   const years = new Map<number, number>();
@@ -77,8 +78,8 @@ export function summarize({ activities, payments, employers, address, matchedBy 
     // One company signs in several ways: "STERLING BAY LLC", "STERLING BAY, LLC AND ITS AFFILIATES".
     return [readableName(row.client_name), isAlone ? INDEPENDENT : readableName(known.employer_name)].map(nameKey).join("|");
   };
-  const paid = groupBy(payments, pairOf);
-  return [...groupBy(activities.filter((row) => !isPerson(row.client_name)), pairOf)]
+  const paid = Map.groupBy(payments, pairOf);
+  return [...Map.groupBy(activities.filter((row) => !isPerson(row.client_name)), pairOf)]
     .map(([pair, rows]): Lobbying => {
       const clients = [...new Set(rows.map((row) => row.client_name))];
       const known = firmOf.get(`${rows[0].period_start.slice(0, 4)} ${rows[0].lobbyist_id} ${rows[0].client_name}`);
@@ -100,7 +101,7 @@ export function summarize({ activities, payments, employers, address, matchedBy 
         sourceUrl: chicago.tablePage(
           datasets.lobbyingPayments,
           ["compensation_id", "period_start", "client_name", "compensation_amount"],
-          `client_name in (${clients.map(text).join(",")}) and lobbyist_id in (${[...new Set(rows.map((row) => row.lobbyist_id))].map(text).join(",")})`,
+          `client_name in (${clients.map(quoted).join(",")}) and lobbyist_id in (${[...new Set(rows.map((row) => row.lobbyist_id))].map(quoted).join(",")})`,
         ),
       };
     })
@@ -115,7 +116,7 @@ async function permitOwners({ number }: Wanted, lotId?: string) {
     datasets.permits,
     {
       select: [1, 2, 3, 4].flatMap((contact) => [`contact_${contact}_type`, `contact_${contact}_name`]).join(","),
-      where: `street_number=${text(String(number))} and pin_list like ${text(`%${lotId.slice(0, 10)}%`)} and permit_type in ('PERMIT - NEW CONSTRUCTION', 'PERMIT - WRECKING/DEMOLITION')`,
+      where: `street_number=${quoted(String(number))} and pin_list like ${quoted(`%${lotId.slice(0, 10)}%`)} and permit_type in ('PERMIT - NEW CONSTRUCTION', 'PERMIT - WRECKING/DEMOLITION')`,
       limit: 100,
     },
     TIMEOUT,
@@ -137,7 +138,7 @@ export async function fetchLobbying({ lotId, address }: { lotId?: string; addres
   const names = owner?.kind === "company" && classifyOwner(recorded!.name) === "company" ? [recorded!.name, ...(await permitOwners(wanted, lotId))] : [];
   const phrases = phrasesFor(names, wanted.name);
 
-  const likeAny = (column: string, values: string[]) => values.map((value) => `upper(${column}) like ${text(`%${value.replaceAll(" ", "%")}%`)}`);
+  const likeAny = (column: string, values: string[]) => values.map((value) => `upper(${column}) like ${quoted(`%${value.replaceAll(" ", "%")}%`)}`);
   // An owner is often a company named after the building: "4920 N. SHERIDAN LLC".
   const streets = roughNames(wanted).map((name) => `${wanted.number}%${name}`);
   const rough = [...likeAny("action_sought", roughNames(wanted)), ...likeAny("client_name", [...streets, ...phrases])];
@@ -157,7 +158,7 @@ export async function fetchLobbying({ lotId, address }: { lotId?: string; addres
   const quarters = new Set(here.map((row) => `${row.client_name} ${row.period_start}`));
   const isWholly = (client: string) => isNamedHere(client) || isCompany(client);
   const counts = (row: Pick<ActivityRow, "client_name" | "period_start">) => isWholly(row.client_name) || quarters.has(`${row.client_name} ${row.period_start}`);
-  const where = `client_name in (${clients.map(text).join(",")})`;
+  const where = `client_name in (${clients.map(quoted).join(",")})`;
   const [activities, payments, employers] = await Promise.all([
     chicago.fetchRows<ActivityRow>(datasets.lobbyingActivities, { select: ACTIVITY_COLUMNS, where, limit: 50_000 }, TIMEOUT),
     chicago.fetchRows<PaymentRow>(

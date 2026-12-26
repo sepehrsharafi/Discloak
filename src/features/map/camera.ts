@@ -19,9 +19,10 @@ export function aroundArea(corners: LatLon[]): Bounds {
   return { south: south - dLat, west: west - dLon, north: north + dLat, east: east + dLon };
 }
 
-/** Where the map has to be to show all of it beside the panel. */
-export function cameraFor(map: Map, { south, west, north, east }: Bounds, padding: Padding): CenterZoomBearing | undefined {
-  return map.cameraForBounds([[west, south], [east, north]], { padding });
+/** Where the map has to be to show all of it beside the panel. In a window too small for that, it goes on behind the panel. */
+export function cameraFor(map: Map, { south, west, north, east }: Bounds, padding: Padding): CenterZoomBearing {
+  const bounds: [[number, number], [number, number]] = [[west, south], [east, north]];
+  return map.cameraForBounds(bounds, { padding }) ?? map.cameraForBounds(bounds) ?? { center: [(west + east) / 2, (south + north) / 2], zoom: map.getZoom() };
 }
 
 /** One world is this many pixels wide at zoom 0. */

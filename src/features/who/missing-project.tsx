@@ -1,5 +1,5 @@
 import { Notice } from "@/components/notice";
-import { PanelLoading } from "@/features/explore/panel-loading";
+import { PanelLoading } from "@/components/panel-loading";
 import type { Remote } from "@/lib/use-remote";
 
 type Props = {

@@ -1,4 +1,4 @@
-import { floorsIn, homesIn, withDigits } from "../canada-west/descriptions";
+import { floorsIn, homesIn, withDigits } from "../shared/descriptions";
 import { day, earliest, groupBySharedKeys, largest, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
 import type { LatLon, ProjectKind, StoredProject } from "../types";
 import { baseAddress, vancouverAddress } from "./addresses";

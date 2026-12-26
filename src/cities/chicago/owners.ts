@@ -1,7 +1,7 @@
+import { inBatches } from "@/lib/in-turns";
 import type { LinkedBuildings, Owner } from "../types";
-import { fetchInBatches } from "../new-york/socrata";
 import { linkedByName, ownerFrom } from "../united-states/owners";
-import { cookCounty, datasets, text } from "./open-data";
+import { cookCounty, datasets, quoted } from "./open-data";
 
 /** The county's number for a piece of land has 14 digits. Permits leave out the last four when they are zeros. */
 export const lotIdOf = (pin = "") => {
@@ -19,7 +19,7 @@ export async function recordedOwner(lotId: string) {
   if (lotIdOf(lotId) !== lotId) return undefined;
   const [parcel] = await cookCounty.fetchRows<{ owner_address_name?: string; year: string }>(datasets.parcels, {
     select: "owner_address_name,year",
-    where: `pin=${text(lotId)}`,
+    where: `pin=${quoted(lotId)}`,
     order: "year DESC",
     limit: 1,
   });
@@ -37,17 +37,17 @@ export async function fetchLinkedBuildings(lotId: string): Promise<LinkedBuildin
   return linkedByName(recorded.name, lotId, `https://datacatalog.cookcountyil.gov/d/${datasets.parcels}`, async (name) => {
     const parcels = await cookCounty.fetchAllRows<{ pin: string; prop_address_full?: string }>(datasets.parcels, {
       select: "pin,prop_address_full",
-      where: `owner_address_name=${text(name)} and prop_address_city_name='CHICAGO' and year=${recorded.year}`,
+      where: `owner_address_name=${quoted(name)} and prop_address_city_name='CHICAGO' and year=${recorded.year}`,
     });
-    const spots = await fetchInBatches(
+    const spots = await inBatches(
       parcels.map(({ pin }) => pin),
+      PARCELS_PER_REQUEST,
       (batch) =>
         cookCounty.fetchRows<{ pin: string; lat?: string; lon?: string }>(
           datasets.parcelSpots,
-          { select: "pin,lat,lon", where: `pin in (${batch.map(text).join(",")})`, limit: PARCELS_PER_REQUEST },
+          { select: "pin,lat,lon", where: `pin in (${batch.map(quoted).join(",")})`, limit: PARCELS_PER_REQUEST },
           30_000,
         ),
-      PARCELS_PER_REQUEST,
     );
     const spotOf = new Map(spots.map((spot) => [spot.pin, spot]));
     return parcels.map(({ pin, prop_address_full }) => ({

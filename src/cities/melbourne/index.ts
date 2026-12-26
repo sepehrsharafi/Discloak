@@ -13,6 +13,7 @@ export const melbourne: City = {
   name: "Melbourne",
   country: "Australia",
   timeZone: "Australia/Melbourne",
+  osmBorder: "City of Melbourne",
   center: { lat: -37.8136, lon: 144.9631 },
   bounds: { south: -37.852, west: 144.896, north: -37.775, east: 144.992 },
   supports: { owners: false, lobbying: false },

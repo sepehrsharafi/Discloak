@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   permitnum: "2026P05132", permittypemapped: "Building", workclass: "RNEW", statuscurrent: "ISSUED", originaladdress1: "3138 HACKBERRY ST", units: "1",
@@ -7,9 +7,9 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({ address: "3138 Hackberry Street", homes: 1, filedOn: "2026-06-05", permittedOn: "2026-08-24" });
-  expect(toFiling({ ...row, neighborhood: "N/A" })?.project.area).toBeUndefined();
-  expect(toFiling({ ...row, latitude: undefined })).toBeNull();
+  expect(readPermit(row)?.project).toMatchObject({ address: "3138 Hackberry Street", homes: 1, filedOn: "2026-06-05", permittedOn: "2026-08-24" });
+  expect(readPermit({ ...row, neighborhood: "N/A" })?.project.area).toBeUndefined();
+  expect(readPermit({ ...row, latitude: undefined })).toBeNull();
 });
 
 it("follows the status", () => {

@@ -1,4 +1,4 @@
-import { isType, plainWord } from "./addresses";
+import { isType, ordinalsOf, plainWord } from "./addresses";
 
 /** Finds one address in what lobbyists write: "10201 and 10267-75 W. Pico Blvd., Los Angeles, CA 90064". */
 
@@ -80,13 +80,10 @@ export function namesSite(text: string, wanted: Wanted, anyDirection = false) {
   });
 }
 
-const ORDINAL_WORDS = ["FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH", "SIXTH", "SEVENTH", "EIGHTH", "NINTH", "TENTH"];
-
 /** What to ask a dataset for, before `namesSite` makes the real decision. */
 export function roughNames({ name }: Wanted) {
   const [first, ...rest] = name.split(" ");
   const number = Number(first);
   if (!(number > 0)) return [name];
-  const suffix = /1[1-3]$/.test(first) ? "TH" : (["TH", "ST", "ND", "RD"][number % 10] ?? "TH");
-  return [`${first}${suffix}`, ORDINAL_WORDS[number - 1]].filter(Boolean).map((word) => [word, ...rest].join(" "));
+  return ordinalsOf(number).map((word) => [word, ...rest].join(" "));
 }

@@ -1,6 +1,6 @@
-import { openDataPortal } from "../canada-west/soda";
+import { openDataPortal } from "../shared/socrata";
 
-export { text } from "../canada-west/soda";
+export { quoted } from "../shared/sql";
 
 export const losAngeles = openDataPortal("data.lacity.org");
 

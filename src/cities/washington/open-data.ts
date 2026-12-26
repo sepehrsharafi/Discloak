@@ -2,7 +2,6 @@ const CITY_MAPS = "https://maps2.dcgis.dc.gov/dcgis/rest/services";
 
 /** One layer per year, found by its name. */
 export const PERMITS = `${CITY_MAPS}/FEEDS/DCRA/MapServer`;
-export const ADDRESSES = `${CITY_MAPS}/DCGIS_DATA/Location_WebMercator/MapServer/0`;
 /** Large projects, listed by the Washington DC Economic Partnership. */
 export const DEVELOPMENTS = `${CITY_MAPS}/DCGIS_DATA/Property_and_Land_WebMercator/MapServer/74`;
 /** Handed out when a building can be used. */

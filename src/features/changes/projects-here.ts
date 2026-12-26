@@ -2,7 +2,7 @@ import type { ListedProject, Place } from "@/cities/types";
 import { distanceBetween } from "@/lib/geo";
 import { sizeOf } from "@/lib/size";
 import { addressKey } from "@/photos/address-key";
-import { kinds } from "@/features/explore/view-state";
+import { kinds } from "@/lib/view-state";
 
 /** Meters. The same address can exist in two boroughs. */
 const SAME_PLACE = 300;

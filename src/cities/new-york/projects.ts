@@ -1,4 +1,5 @@
 import { splitArea } from "./areas";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { titleCase } from "@/lib/text";
 import { buildingAddress } from "./addresses";
@@ -7,7 +8,7 @@ import { lotIdFromNumber, lotIdFromParts } from "./lots";
 import { type Filing, onePerBuilding } from "./one-per-building";
 import { isOutbuilding, isTrial } from "./outbuildings";
 import { plausibleSize } from "./sizes";
-import { datasets, fetchAllRows, tableUrl, text } from "./socrata";
+import { datasets, fetchAllRows, quoted, tablePage } from "./socrata";
 import { downloadZoning, isZoningId, zoningSourceUrl } from "./zoning";
 
 const KIND_BY_JOB_TYPE: Record<string, ProjectKind> = {
@@ -17,8 +18,6 @@ const KIND_BY_JOB_TYPE: Record<string, ProjectKind> = {
   "ALT-CO - New Building with Existing Elements to Remain": "conversion",
 };
 
-/** Filings before this date are mostly abandoned rather than ongoing. */
-const FILED_SINCE = "2022-01-01";
 
 /** What the link to the public record shows. No column here can hold a person's name. */
 const SHOWN_COLUMNS = [
@@ -49,21 +48,11 @@ export function stageOf(row: Pick<ProjectRow, "filing_status" | "signoff_date" |
   return "proposed";
 }
 
-const positive = (value?: string) => {
-  const number = Math.round(Number(value));
-  return number > 0 ? number : undefined;
-};
-
-const day = (value?: string) => value?.slice(0, 10);
-
 /** The public record behind a project, as a table people can read. */
 export const projectSourceUrl = ({ id }: Pick<StoredProject, "id">) =>
   isZoningId(id)
     ? zoningSourceUrl(id)
-    : tableUrl(datasets.projects, {
-        select: SHOWN_COLUMNS.join(","),
-        where: `job_filing_number=${text(id)}`,
-      });
+    : tablePage(datasets.projects, SHOWN_COLUMNS, `job_filing_number=${quoted(id)}`);
 
 const lotIdOf = (row: ProjectRow) =>
   lotIdFromNumber(row.bbl) ?? (row.borough ? lotIdFromParts(row.borough, row.block, row.lot) : undefined);
@@ -134,11 +123,11 @@ export function readFiling(row: ProjectRow, lot?: LotRecord): (Filing & { projec
 
 /** Every project in the city that has not been signed off, and those that still wait for their zoning. */
 export async function downloadProjects(): Promise<StoredProject[]> {
-  const jobTypes = Object.keys(KIND_BY_JOB_TYPE).map(text).join(",");
+  const jobTypes = Object.keys(KIND_BY_JOB_TYPE).map(quoted).join(",");
   const rows = await fetchAllRows<ProjectRow>(datasets.projects, {
     select: [...SHOWN_COLUMNS, ...CHECKED_COLUMNS].join(","),
     // One project has many filings. "-I1" is the first one, and the only one to count.
-    where: `job_type in (${jobTypes}) and job_filing_number like '%-I1' and signoff_date is null and filing_date >= '${FILED_SINCE}'`,
+    where: `job_type in (${jobTypes}) and job_filing_number like '%-I1' and signoff_date is null and filing_date >= '${monthsAgo(MONTHS_READ)}'`,
   });
   const lots = await fetchLotRecords([...new Set(rows.flatMap((row) => lotIdOf(row) ?? []))]);
   const candidates = rows.flatMap((row) => readFiling(row, lots.get(lotIdOf(row))) ?? []);

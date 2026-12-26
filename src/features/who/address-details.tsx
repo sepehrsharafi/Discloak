@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { City, Place } from "@/cities/types";
-import { Details } from "@/features/explore/details";
+import { Details } from "@/components/details";
 import { LivePhoto } from "@/features/photo/live-photo";
 import { StreetViewLink } from "@/features/photo/street-view-link";
 

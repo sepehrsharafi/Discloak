@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayOf, kindOf, type Row, toFiling } from "./projects";
+import { dayOf, kindOf, type Row, readPermit } from "./projects";
 
 const row: Row = {
   gx_location: "973  OPAL DR 2 , SAN JOSE CA 95117", ASSESSORS_PARCEL_NUMBER: "29926029", FOLDERNUMBER: "2024-111170-RS", FOLDERDESC: "1 & 2 Family Detached Dwellings",
@@ -9,8 +9,8 @@ const row: Row = {
 
 it("reads a permit and finds its property", () => {
   const spots = new Map([["29926029", { lat: 37.31, lon: -121.95 }]]);
-  expect(toFiling(row, spots)?.project).toMatchObject({ address: "973 Opal Drive", lotId: "29926029", homes: 1, permittedOn: "2026-12-01", lat: 37.31 });
-  expect(toFiling(row, new Map())).toBeNull();
+  expect(readPermit(row, spots)?.project).toMatchObject({ address: "973 Opal Drive", lotId: "29926029", homes: 1, permittedOn: "2026-12-01", lat: 37.31 });
+  expect(readPermit(row, new Map())).toBeNull();
 });
 
 it("leaves out homes that are made out of a garage", () => {

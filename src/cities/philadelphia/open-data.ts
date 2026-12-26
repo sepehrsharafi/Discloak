@@ -1,4 +1,6 @@
-import { request } from "../canada-east/request";
+import { request } from "../shared/request";
+
+export { quoted } from "../shared/sql";
 
 const DATABASE = "https://phl.carto.com/api/v2/sql";
 
@@ -9,6 +11,3 @@ export async function fetchSql<Row>(sql: string, timeout = 60_000): Promise<Row[
   const { rows } = (await response.json()) as { rows: Row[] };
   return rows;
 }
-
-/** A quoted SQL string. */
-export const text = (value: string) => `'${value.replaceAll("'", "''")}'`;

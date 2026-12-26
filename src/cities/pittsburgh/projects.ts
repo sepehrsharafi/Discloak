@@ -1,14 +1,12 @@
-import { fetchRecords, recordUrl } from "../canada-east/ckan";
-import { day, monthsAgo, roundedPoint } from "../records";
+import { fetchRecords, recordUrl } from "../shared/ckan";
+import { day, MONTHS_READ, monthsAgo } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { isMinor, isNewBuilding, isProbablyDone, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { pittsburgh } from ".";
 
 const PERMITS = "f4d1177a-f597-4c32-8cbf-7885f56253f6";
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 const MONTHS_PLAN_LASTS = 36;
 
 /** The table also names owners and contractors. They are never asked for. */
@@ -57,32 +55,23 @@ export function kindOf(row: Pick<Row, "permit_type" | "work_type" | "work_descri
   return isMinor(work) ? null : "new_building";
 }
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.address);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
-  const isNew = kind === "new_building";
+export function readPermit(row: Row) {
   const isPlan = row.permit_type === PLANS;
   const work = row.work_description ?? "";
-  return {
-    keys: [address],
-    project: {
-      id: row.permit_id,
-      kind,
-      stage,
-      address,
-      district: "Pittsburgh",
-      floors: isNew ? floorsIn(work) : undefined,
-      homes: isNew ? homesIn(work) : undefined,
-      // The records only know when something was approved. For plans that is the first anyone heard of them.
-      filedOn: isPlan ? day(row.issue_date) : undefined,
-      permittedOn: isPlan ? undefined : day(row.issue_date),
-      area: row.neighborhood ? [row.neighborhood] : undefined,
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    id: row.permit_id,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.address),
+    spot: { lat: row.latitude, lon: row.longitude },
+    district: "Pittsburgh",
+    floors: floorsIn(work),
+    homes: homesIn(work),
+    // The records only know when something was approved. For plans that is the first anyone heard of them.
+    filedOn: isPlan ? day(row.issue_date) : undefined,
+    permittedOn: isPlan ? undefined : day(row.issue_date),
+    neighborhood: row.neighborhood,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -93,6 +82,6 @@ export async function downloadProjects(): Promise<StoredProject[]> {
       work_type: ["NEW CONSTRUCTION", "New Construction", "COMPLETE DEMOLITION", "CITY FUNDED DEMOLITION"],
     },
   });
-  const recent = rows.filter(({ issue_date }) => !issue_date || issue_date >= ISSUED_SINCE);
-  return projectsIn(pittsburgh, recent.flatMap((row) => toFiling(row) ?? []));
+  const recent = rows.filter(({ issue_date }) => !issue_date || issue_date >= monthsAgo(MONTHS_READ));
+  return projectsIn(pittsburgh, recent.flatMap((row) => readPermit(row) ?? []));
 }

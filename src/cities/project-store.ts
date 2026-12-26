@@ -12,30 +12,30 @@ export type ProjectPage = { slug: string; main: Project };
 export type Area = { slug: string; parts: string[]; district: string; /** How many new ones, also those without a page. */ buildings: number };
 
 type Row = { data: StoredProject };
+type ListedRow = Row & { page_slug: string | null };
 type PageRow = Row & { slug: string };
 
-function toProject(city: string, stored: StoredProject): Project {
-  const source = getCitySource(city);
+/** Turns what is stored back into what the site shows, with the city and the link to its record. */
+async function readerOf(city: string) {
+  const source = await getCitySource(city);
   if (!source) throw new Error(`Unknown city: ${city}`);
-  return { ...stored, city, sourceUrl: source.projectSourceUrl(stored) };
+  const toProject = (stored: StoredProject): Project => ({ ...stored, city, sourceUrl: source.projectSourceUrl(stored) });
+  const toListed = ({ data, page_slug }: ListedRow): ListedProject => ({ ...toProject(data), pageSlug: page_slug ?? undefined });
+  const toPage = ({ slug, data }: PageRow): ProjectPage => ({ slug, main: toProject(data) });
+  return { toProject, toListed, toPage };
 }
-
-const toPage = (city: string, { slug, data }: PageRow): ProjectPage => ({ slug, main: toProject(city, data) });
 
 /** Everything still in motion within a circle, nearest first. Always asked anew. */
 export async function nearbyProjects(city: string, center: LatLon, radius: number): Promise<NearbyProject[]> {
   const { south, north, west, east } = boundsAround(center, radius);
-  const rows = await query<Row & { page_slug: string | null }>(
+  const { toListed } = await readerOf(city);
+  const rows = await query<ListedRow>(
     `select data, page_slug from projects
      where city = $1 and not finished and lat between $2 and $3 and lon between $4 and $5`,
     [city, south, north, west, east],
   );
   return rows
-    .map(({ data, page_slug }): NearbyProject => ({
-      ...toProject(city, data),
-      distance: Math.round(distanceBetween(center, data)),
-      pageSlug: page_slug ?? undefined,
-    }))
+    .map((row): NearbyProject => ({ ...toListed(row), distance: Math.round(distanceBetween(center, row.data)) }))
     .filter((project) => project.distance <= radius)
     .sort((a, b) => a.distance - b.distance);
 }
@@ -56,7 +56,8 @@ const MOST_IN_AREA = 500;
 /** Everything still in motion inside a drawn shape, the biggest first. Only the number of them when there are too many. */
 export async function projectsInArea(city: string, corners: LatLon[]): Promise<{ total: number; projects: ListedProject[] }> {
   const { south, north, west, east } = boundsOf(corners);
-  const rows = await query<Row & { page_slug: string | null; total: number }>(
+  const { toListed } = await readerOf(city);
+  const rows = await query<ListedRow & { total: number }>(
     `select data, page_slug, count(*) over ()::int as total from projects
      where city = $1 and not finished and lat between $2 and $3 and lon between $4 and $5
        and $6::polygon @> point(lon, lat)
@@ -65,7 +66,7 @@ export async function projectsInArea(city: string, corners: LatLon[]): Promise<{
   );
   const total = rows[0]?.total ?? 0;
   if (total > MOST_IN_AREA) return { total, projects: [] };
-  return { total, projects: rows.map(({ data, page_slug }) => ({ ...toProject(city, data), pageSlug: page_slug ?? undefined })) };
+  return { total, projects: rows.map(toListed) };
 }
 
 export async function latestSync(city: string) {
@@ -82,6 +83,14 @@ export async function syncedAt(city: string) {
   return latestSync(city);
 }
 
+/** When each city was last collected. One that never was is missing. */
+export async function syncTimes(): Promise<Record<string, string>> {
+  "use cache";
+  cacheLife("days");
+  const rows = await query<{ city: string; at: Date }>("select city, at from synced");
+  return Object.fromEntries(rows.map(({ city, at }) => [city, new Date(at).toISOString()]));
+}
+
 /** A page, plus anything else filed for the same address or lot. */
 export async function findPage(city: string, slug: string): Promise<(ProjectPage & { related: Project[] }) | null> {
   "use cache";
@@ -95,13 +104,14 @@ export async function findPage(city: string, slug: string): Promise<(ProjectPage
   );
   const main = rows.find((row) => row.is_main);
   if (!main) return null;
-  return { ...toPage(city, main), related: rows.filter((row) => row !== main).map(({ data }) => toProject(city, data)) };
+  const { toPage, toProject } = await readerOf(city);
+  return { ...toPage(main), related: rows.filter((row) => row !== main).map(({ data }) => toProject(data)) };
 }
 
 /** Every page of a city, the biggest building first. A lot of data, so what is made of it should be cached and not this. */
 export async function allPages(city: string) {
-  const rows = await query<PageRow>("select slug, data from projects where city = $1 and is_main order by size desc, key", [city]);
-  return rows.map((row) => toPage(city, row));
+  const { toPage } = await readerOf(city);
+  return (await query<PageRow>("select slug, data from projects where city = $1 and is_main order by size desc, key", [city])).map(toPage);
 }
 
 export const allAreas = (city: string) =>
@@ -157,15 +167,15 @@ export async function tallestByCity(count: number): Promise<ProjectPage[]> {
      ) tallest order by floors desc limit $1`,
     [count],
   );
-  return rows.map((row) => toPage(row.city, row));
+  return Promise.all(rows.map(async (row) => (await readerOf(row.city)).toPage(row)));
 }
 
 /** One project by its id, for a link to the map that has it open. */
 export async function findProject(city: string, id: string): Promise<ListedProject | null> {
   "use cache";
   cacheLife("days");
-  const [found] = await query<Row & { page_slug: string | null }>("select data, page_slug from projects where city = $1 and key = $2", [city, id]);
-  return found ? { ...toProject(city, found.data), pageSlug: found.page_slug ?? undefined } : null;
+  const [found] = await query<ListedRow>("select data, page_slug from projects where city = $1 and key = $2", [city, id]);
+  return found ? (await readerOf(city)).toListed(found) : null;
 }
 
 /** The biggest buildings of each city. */
@@ -188,7 +198,7 @@ export async function findArea(city: string, slug: string): Promise<{ area: Area
     [city, found.key],
   );
   const { parts, district, buildings } = found;
-  return { area: { slug, parts, district, buildings }, pages: rows.map((row) => toPage(city, row)) };
+  return { area: { slug, parts, district, buildings }, pages: rows.map((await readerOf(city)).toPage) };
 }
 
 /** The closest other pages, nearest first. */
@@ -200,7 +210,8 @@ export async function nearestPages(city: string, slug: string, { lat, lon }: Lat
      order by (lat - $3) ^ 2 + ((lon - $4) * cos(radians($3))) ^ 2, key limit $5`,
     [city, slug, lat, lon, count],
   );
-  return rows.map((row) => ({ page: toPage(city, row), distance: Math.round(distanceBetween({ lat, lon }, row.data)) }));
+  const { toPage } = await readerOf(city);
+  return rows.map((row) => ({ page: toPage(row), distance: Math.round(distanceBetween({ lat, lon }, row.data)) }));
 }
 
 export async function areaOf(city: string, area: string[] | undefined): Promise<Area | null> {

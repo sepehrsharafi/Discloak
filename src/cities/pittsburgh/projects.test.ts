@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   permit_id: "BDA-2024-00084", permit_type: "Building & Development Application", work_type: "New Construction", commercial_or_residential: "Residential", status: "Issued",
@@ -8,7 +8,7 @@ const row = {
 };
 
 it("takes an approved plan for a plan, not for a permit", () => {
-  expect(toFiling(row)?.project).toMatchObject({
+  expect(readPermit(row)?.project).toMatchObject({
     address: "319 27th Street", stage: "plans_approved", floors: 3, homes: 12, filedOn: "2026-11-15", permittedOn: undefined, area: ["Strip District"],
   });
   expect(stageOf(row, "2027-01-01")).toBeNull();

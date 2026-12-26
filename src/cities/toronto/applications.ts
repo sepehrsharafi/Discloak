@@ -1,6 +1,7 @@
 import type { ProjectKind, Stage } from "../types";
-import { fetchRecords } from "../canada-east/ckan";
-import { request } from "../canada-east/request";
+import { inBatches } from "@/lib/in-turns";
+import { downloadLayer } from "../shared/arcgis";
+import { fetchRecords } from "../shared/ckan";
 import { readFloors, readHomes } from "./descriptions";
 
 /** Planning applications, one row per address. The columns that name a contact are never asked for. */
@@ -19,32 +20,23 @@ export const fetchApplications = () =>
 
 /** The layer behind the city's own map of applications. */
 const APPLICATION_MAP =
-  "https://services3.arcgis.com/b9WvedVPoizGfvfD/arcgis/rest/services/COTGEO_IBMS_AIC_POINT/FeatureServer/0/query";
+  "https://services3.arcgis.com/b9WvedVPoizGfvfD/arcgis/rest/services/COTGEO_IBMS_AIC_POINT/FeatureServer/0";
 const AT_ONCE = 500;
 
 /** An application's page on the city's site needs two ids. The dataset has the first, this finds the second. */
 export async function fetchPropertyIds(folderIds: string[]) {
+  type Row = { FOLDERRSN: number; PROPERTYRSN: number };
+  const found = await inBatches(folderIds, AT_ONCE, (batch) =>
+    downloadLayer<Row>(APPLICATION_MAP, {
+      where: `FOLDERRSN IN (${batch.map(Number).join(",")}) AND PROPERTYRSN = MAINPROPERTYRSN`,
+      outFields: ["FOLDERRSN", "PROPERTYRSN"],
+    }),
+  );
   const propertyOf = new Map<string, number>();
-  for (let i = 0; i < folderIds.length; i += AT_ONCE) {
-    const response = await request(APPLICATION_MAP, {
-      method: "POST",
-      body: new URLSearchParams({
-        f: "json",
-        where: `FOLDERRSN IN (${folderIds.slice(i, i + AT_ONCE).map(Number).join(",")}) AND PROPERTYRSN = MAINPROPERTYRSN`,
-        outFields: "FOLDERRSN,PROPERTYRSN",
-        returnGeometry: "false",
-      }),
-      timeout: 30_000,
-    });
-    const { features } = (await response.json()) as {
-      features?: { attributes: { FOLDERRSN: number; PROPERTYRSN: number } }[];
-    };
-    if (!features) throw new Error("The map of applications could not answer");
-    for (const { attributes } of features) {
-      const folder = String(attributes.FOLDERRSN);
-      // Any property of the site opens the page. Always the same one keeps the project's id the same.
-      propertyOf.set(folder, Math.min(attributes.PROPERTYRSN, propertyOf.get(folder) ?? Infinity));
-    }
+  for (const { attributes } of found) {
+    const folder = String(attributes.FOLDERRSN);
+    // Any property of the site opens the page. Always the same one keeps the project's id the same.
+    propertyOf.set(folder, Math.min(attributes.PROPERTYRSN, propertyOf.get(folder) ?? Infinity));
   }
   return propertyOf;
 }

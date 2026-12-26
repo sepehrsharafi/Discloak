@@ -3,7 +3,7 @@ import { placeFinder } from "../united-kingdom/places";
 import { bounds, districtOf } from "./borders";
 import { APPLICATIONS } from "./projects";
 
-export const { fetchPlaces, fetchPlaceAt } = placeFinder({
+export const { searchPlaces, placeAt } = placeFinder({
   bounds,
   districtOf,
   records: addressesIn(APPLICATIONS, "LocationText"),

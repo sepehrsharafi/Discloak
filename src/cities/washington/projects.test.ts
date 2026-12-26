@@ -36,7 +36,7 @@ it("only shows large projects that are still to come", () => {
   expect(stageOfDevelopment(development, 2026)).toBe("proposed");
   expect(stageOfDevelopment({ STATUS: "Under Construction", ESTDELIVERY: "Q2 25" }, 2026)).toBeNull();
   expect(stageOfDevelopment({ STATUS: "Under Construction", ESTDELIVERY: null }, 2026)).toBeNull();
-  expect(fromDevelopment(development, 2026)).toMatchObject({ keys: ["4330 48th Street NW", "spot 269574"], project: { homes: 219, lotId: "1499-0802" } });
+  expect(fromDevelopment(development, 2026)).toMatchObject({ keys: ["4330 48th Street NW, Washington", "spot 269574"], project: { homes: 219, lotId: "1499-0802" } });
   expect(fromDevelopment({ ...development, PROJECTNAME: "Arena Modernization" }, 2026)).toBeNull();
 });
 

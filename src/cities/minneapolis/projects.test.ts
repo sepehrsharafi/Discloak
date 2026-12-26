@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const row = {
   permitNumber: "BLDG1203600", permitType: "Commercial", workType: "New", occupancyType: "Comm", status: "Issued", Display: "1813 6TH ST S",
@@ -8,7 +8,7 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row, { x: -93.246538, y: 44.967418 })?.project).toMatchObject({
+  expect(readPermit(row, { x: -93.246538, y: 44.967418 })?.project).toMatchObject({
     address: "1813 6th Street South", floors: 2, homes: undefined, area: ["Cedar Riverside"], permittedOn: "2026-11-24",
   });
 });

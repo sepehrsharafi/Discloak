@@ -9,8 +9,8 @@ import { inflateRawSync } from "node:zlib";
 import { close, hasDatabase } from "@/db";
 import { loadKeys } from "@/db/keys";
 import { createTables, saveLobbying } from "@/db/save";
-import { portals } from "../canada-east/ckan";
-import { request } from "../canada-east/request";
+import { portals } from "../shared/ckan";
+import { request } from "../shared/request";
 import { LOBBYING_FILE } from "./lobbying";
 import { readRegistry } from "./registry";
 

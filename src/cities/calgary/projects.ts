@@ -1,11 +1,9 @@
 import { properAddress, properCase } from "../canada-west/addresses";
-import { floorsIn } from "../canada-west/descriptions";
-import { day, earliest, groupBySharedKeys, largest, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
+import { floorsIn } from "../shared/descriptions";
+import { day, earliest, groupBySharedKeys, largest, MONTHS_READ, monthsAgo, positive, roundedPoint, sumKnown } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { calgary, datasets } from "./open-data";
 
-/** Applications before this date are mostly abandoned or long finished. */
-const APPLIED_SINCE = "2022-01-01";
 const MONTHS_FINISHED_SHOWN = 12;
 /** Demolition permits often stay open in the records long after the building is gone. */
 const MONTHS_DEMOLITION_SHOWN = 24;
@@ -273,11 +271,11 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   const [buildingRows, developmentRows] = await Promise.all([
     calgary.fetchAllRows<BuildingRow>(datasets.buildingPermits, {
       select: BUILDING_COLUMNS.join(","),
-      where: `applieddate >= '${APPLIED_SINCE}' and (permittype in ('Single Construction Permit', 'Demolition') or (permittype like 'Commercial%' and (workclass in ('New', 'Addition') or permitclass like '%Conversion')) or permitclass like '1113%' or permitclass like '1114%')`,
+      where: `applieddate >= '${monthsAgo(MONTHS_READ)}' and (permittype in ('Single Construction Permit', 'Demolition') or (permittype like 'Commercial%' and (workclass in ('New', 'Addition') or permitclass like '%Conversion')) or permitclass like '1113%' or permitclass like '1114%')`,
     }),
     calgary.fetchAllRows<DevelopmentRow>(datasets.developmentPermits, {
       select: DEVELOPMENT_COLUMNS.join(","),
-      where: `applieddate >= '${APPLIED_SINCE}' and category not like 'Sign%' and category not like 'Home Occupation%' and category not like 'Relaxation%'`,
+      where: `applieddate >= '${monthsAgo(MONTHS_READ)}' and category not like 'Sign%' and category not like 'Home Occupation%' and category not like 'Relaxation%'`,
     }),
   ]);
 

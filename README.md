@@ -16,7 +16,7 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 
 | Command | What it does |
 |---|---|
-| `npm run sync` | Downloads every city's projects into the database, with a copy in `data/`. `.github/workflows/sync.yml` does it every 2 days. `npm run sync paris` does one city. San Diego takes a few minutes, its file has 270 MB |
+| `npm run sync` | Downloads every city's projects into the database, with a copy in `data/`. `.github/workflows/sync.yml` does it every 2 days. `npm run sync paris` does one city. San Diego takes a few minutes, its file has 270 MB. A city that suddenly has over a fifth fewer projects is not saved, since its source is probably broken. If the drop is real: `npm run sync paris -- --fewer` |
 | `npm run db:load` | Puts the copies in `data/` into the database, without downloading anything |
 | `npx tsx src/cities/toronto/sync-lobbying.ts` | Refreshes Toronto's lobbying register. Weekly |
 | `npx tsx src/cities/france/build-owners.ts` | Refreshes the owners in the French cities. Once a year, in autumn |
@@ -32,10 +32,11 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 | Folder | What is in it |
 |---|---|
 | `src/site.config.ts` | Name, tagline and web address, in one place |
-| `src/cities` | `types.ts` is the shape every city returns. Each city's folder is the only place that knows its datasets |
+| `src/cities` | `types.ts` is the shape every city returns. Each city's folder is the only place that knows its datasets. `server.ts` keeps their answers for a while. `shared` has what many cities use: one client per kind of data portal, and shapes on the map |
 | `src/db` | The database: its tables, and how the scripts fill them |
 | `src/features/start` | Start screen: a few real projects, told one after the other |
-| `src/features/explore` | The main screen, its panel, the search and the URL |
+| `src/features/explore` | The two map screens, around an address and for a whole city, and the frame they share |
+| `src/features/search` | The search field with its suggestions, and the city picker |
 | `src/features/changes`, `who`, `time` | What's changing, who's behind it, then and now |
 | `src/features/map` | Everything drawn on the map |
 | `src/streets` | The address search: the city's own list first, then the street put right, then a second source, then the street itself |
@@ -45,6 +46,6 @@ No other keys are needed. To raise the request limits, copy `.env.example` to `.
 
 ## Adding a city
 
-1. Write `src/cities/<city>` with a `City` in `index.ts`, a `CitySource` in `source.ts`, and `downloadProjects` in `projects.ts`.
-2. Add it to `src/cities/index.ts` and `src/cities/server.ts`.
+1. Write `src/cities/<city>` with a `City` in `index.ts`, a `CitySource` called `source` in `source.ts`, and `downloadProjects` in `projects.ts`. A city in the United States can use `src/cities/united-states`, which knows the usual words for permits, stages and addresses.
+2. Add it to `src/cities/index.ts`.
 3. Run `npm run sync <city>`, `npm run streets <city>` and `npm run photos <city>`.

@@ -4,6 +4,7 @@ export const milwaukee: City = {
   id: "milwaukee",
   name: "Milwaukee",
   country: "United States",
+  state: "WI",
   timeZone: "America/Chicago",
   center: { lat: 43.0389, lon: -87.9065 },
   bounds: { south: 42.92, west: -88.075, north: 43.195, east: -87.86 },

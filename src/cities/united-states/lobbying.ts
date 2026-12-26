@@ -47,28 +47,11 @@ export function shortList(sites: string[]) {
   return unique.length <= MOST_SITES ? unique : [...unique.slice(0, MOST_SITES), `and ${unique.length - MOST_SITES} more`];
 }
 
-/** Most frequent first. */
-export function byFrequency(items: string[]) {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([item]) => item);
-}
-
 /** "Planning, City" and "Mayor, Office of" are written back to front. */
 export function officeName(entry: string) {
   const [name, before] = entry.trim().split(/,\s*(?=(?:city|office of|department of)$)/i);
   const straight = before ? (/of$/i.test(before) ? `${before} the ${name}` : `${before} ${name}`) : name;
   return capitalize(straight.replace(/^office of the mayor$/i, "Mayor's Office").replace(/\s*\([^)]*\)\s*$/, ""));
-}
-
-export function groupBy<Item>(items: Item[], keyOf: (item: Item) => string) {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const group = groups.get(keyOf(item));
-    if (group) group.push(item);
-    else groups.set(keyOf(item), [item]);
-  }
-  return groups;
 }
 
 /** One spelling per name, to compare. */

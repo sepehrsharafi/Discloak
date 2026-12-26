@@ -4,9 +4,9 @@ import { useRef } from "react";
 import type { City, LatLon, Place } from "@/cities/types";
 import { Icon } from "@/components/icon";
 import { YouDot } from "@/components/you-dot";
-import { AddressSearch } from "@/features/explore/address-search";
-import { CityPicker } from "@/features/explore/city-picker";
-import type { Point } from "./guide";
+import { AddressSearch } from "@/features/search/address-search";
+import { CityPicker } from "@/features/search/city-picker";
+import type { Point } from "@/lib/journey";
 
 type Props = {
   city: City;

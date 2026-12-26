@@ -1,8 +1,9 @@
+import { byFrequency } from "../records";
 import type { Lobbying } from "../types";
 import { joinList, titleCase } from "@/lib/text";
 import { boroughOf, splitLotId } from "./lots";
 import { classifyOwner, hasNoOwner, isCompanyName, joinBrokenLine, recordedOwner } from "./owners";
-import { datasets, fetchRows, tableUrl, text } from "./socrata";
+import { datasets, fetchRows, quoted, tablePage } from "./socrata";
 import { findAddresses, normalizeStreet } from "./streets";
 
 export type FilingRow = {
@@ -65,7 +66,7 @@ function addressFilter(address: string) {
   return spellings
     .flatMap((spelling) =>
       ["lobbyist_activities", "periodic_activities"].map(
-        (column) => `upper(${column}) like ${text(`%${parts.houseNumber}%${spelling}%`)}`,
+        (column) => `upper(${column}) like ${quoted(`%${parts.houseNumber}%${spelling}%`)}`,
       ),
     )
     .join(" or ");
@@ -236,13 +237,6 @@ export function topicsOf(texts: string[]) {
 
 /* ---------- Summing up ---------- */
 
-/** Most frequent first. */
-function byFrequency(items: string[]) {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([item]) => item);
-}
-
 /** Addresses the filings name, each once, without the one that was searched. */
 export function otherSites(texts: string[], address: string) {
   const sites = new Map<string, string>();
@@ -307,11 +301,12 @@ function summarize(filings: MatchedFiling[], address: string): Lobbying {
 /** Exactly the filings that were added up, without the columns that name people. */
 function sourceOf(filings: FilingRow[], independent: boolean) {
   const ids = [...new Set(filings.map((row) => row.periodic_id))];
-  return tableUrl(datasets.lobbying, {
-    select: ["periodic_id", "report_year", "client_name", ...(independent ? [] : ["lobbyist_name"]), "compensation_total"].join(","),
-    where: `periodic_id in (${ids.map(text).join(",")})`,
-    order: "report_year,periodic_id",
-  });
+  return tablePage(
+    datasets.lobbying,
+    ["periodic_id", "report_year", "client_name", ...(independent ? [] : ["lobbyist_name"]), "compensation_total"],
+    `periodic_id in (${ids.map(quoted).join(",")})`,
+    "report_year,periodic_id",
+  );
 }
 
 /* ---------- Asking the city ---------- */
@@ -324,12 +319,12 @@ const PROJECT_JOBS = [
 /** Companies on the project filings. Many entries are junk such as "PR" or "OWNERS REP". */
 async function filingCompanies(lotId: string) {
   const { block, lot } = splitLotId(lotId);
-  const sameLot = `bbl is null and upper(borough)=${text(boroughOf(lotId).toUpperCase())} and block=${text(block)} and lot=${text(lot)}`;
+  const sameLot = `bbl is null and upper(borough)=${quoted(boroughOf(lotId).toUpperCase())} and block=${quoted(block)} and lot=${quoted(lot)}`;
   const rows = await fetchRows<{ owner_s_business_name?: string }>(datasets.projects, {
     select: "distinct owner_s_business_name",
     where:
-      `job_filing_number like '%-I1' and job_type in (${PROJECT_JOBS.map(text).join(",")}) ` +
-      `and (bbl=${text(lotId)} or (${sameLot}))`,
+      `job_filing_number like '%-I1' and job_type in (${PROJECT_JOBS.map(quoted).join(",")}) ` +
+      `and (bbl=${quoted(lotId)} or (${sameLot}))`,
   });
   return rows.map((row) => row.owner_s_business_name ?? "").filter(isCompanyName);
 }
@@ -353,7 +348,7 @@ async function filingsByCompany(owner: string, lotId: string, address: string): 
   const phrases = [...new Set(names.map((name) => companyPhrase(name, street)))].filter((phrase) => phrase !== null);
   if (phrases.length === 0) return [];
   const rows = await filingsWhere(
-    phrases.map((phrase) => `upper(client_name) like ${text(`%${phrase.replaceAll(" ", "%")}%`)}`).join(" or "),
+    phrases.map((phrase) => `upper(client_name) like ${quoted(`%${phrase.replaceAll(" ", "%")}%`)}`).join(" or "),
   );
   return rows
     .filter((row) => phrases.some((phrase) => namesCompany(row.client_name, phrase)))

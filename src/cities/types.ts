@@ -103,7 +103,14 @@ export type City = {
   id: string;
   name: string;
   country: string;
+  /** The two letters of an American state. */
+  state?: string;
   timeZone: string;
+  /**
+   * What its border is called on OpenStreetMap, where that is not the everyday name. False where
+   * there are many councils without a border around them all.
+   */
+  osmBorder?: string | false;
   center: LatLon;
   /** Set where the districts are known by name everywhere, so "Brooklyn" can do without "New York". */
   famousDistricts?: boolean;

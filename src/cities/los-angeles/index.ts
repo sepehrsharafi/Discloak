@@ -4,6 +4,7 @@ export const losAngeles: City = {
   id: "los-angeles",
   name: "Los Angeles",
   country: "United States",
+  state: "CA",
   timeZone: "America/Los_Angeles",
   center: { lat: 34.0489, lon: -118.2518 },
   bounds: { south: 33.7, west: -118.67, north: 34.34, east: -118.15 },

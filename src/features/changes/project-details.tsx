@@ -7,7 +7,7 @@ import { button } from "@/components/button";
 import { Facts } from "@/components/facts";
 import { KindGlyph } from "@/components/kind-glyph";
 import { SourceLink } from "@/components/source-link";
-import { Details } from "@/features/explore/details";
+import { Details } from "@/components/details";
 import { LivePhoto } from "@/features/photo/live-photo";
 import { StreetViewLink } from "@/features/photo/street-view-link";
 import { approvalLabel, finishRange, homesText, isRawRecord, kindLabels, monthAndYear, stageLabel } from "@/lib/describe";

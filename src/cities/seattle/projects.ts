@@ -1,12 +1,12 @@
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { day, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
+import { onePerSite, toFiling } from "../united-states/sites";
 import { datasets, seattle } from "./open-data";
 
 /** Older applications are mostly abandoned or long finished. */
-const APPLIED_SINCE = "2020-01-01";
+const MONTHS_APPLIED = 84;
 const MONTHS_PROPOSED_SHOWN = 36;
 const MAJOR_CONVERSION_HOMES = 5;
 
@@ -75,46 +75,37 @@ export const isNewBuilding = (description = "") =>
     description.split(/early design|existing (?:building|structure)s? to be demolished/i)[0],
   );
 
-export function toFiling(row: Row, isLandUse: boolean): Filing | null {
+export function readPermit(row: Row, isLandUse: boolean) {
   const work = row.description ?? "";
   const kind = isLandUse ? (isNewBuilding(work) ? "new_building" : null) : kindOfPermit(row);
-  const stage = isLandUse ? stageOfLandUse(row) : stageOfPermit(row);
-  // "3843 B CARR PL N" is number 3843B.
-  const address = addressFromLine((row.originaladdress1 ?? "").replace(/^(\d+) ([A-DF-MO-RT-VX-Z]) (?=\S+ \S)/, "$1$2 "));
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
-  const isDemolition = kind === "demolition";
-  return {
-    // Building permits often name the land use application they follow.
-    keys: [address],
-    project: {
-      id: row.permitnum,
-      kind,
-      stage,
-      address,
-      district: "Seattle",
-      floors: isDemolition ? undefined : floorsIn(work),
-      homes: isDemolition ? undefined : (positive(row.housingunitsadded) ?? (kind === "new_building" ? homesIn(work) : undefined)),
-      filedOn: day(row.applieddate),
-      permittedOn: isLandUse ? undefined : day(row.issueddate),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    id: row.permitnum,
+    kind,
+    stage: isLandUse ? stageOfLandUse(row) : stageOfPermit(row),
+    // "3843 B CARR PL N" is number 3843B.
+    address: addressFromLine((row.originaladdress1 ?? "").replace(/^(\d+) ([A-DF-MO-RT-VX-Z]) (?=\S+ \S)/, "$1$2 ")),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Seattle",
+    floors: floorsIn(work),
+    homes: positive(row.housingunitsadded) ?? (kind === "new_building" ? homesIn(work) : undefined),
+    filedOn: day(row.applieddate),
+    permittedOn: isLandUse ? undefined : day(row.issueddate),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const [permits, landUse] = await Promise.all([
     seattle.fetchAllRows<Row>(datasets.permits, {
       select: PERMIT_COLUMNS.join(","),
-      where: `applieddate >= '${APPLIED_SINCE}' and (permittypedesc = 'New' or permittypemapped = 'Demolition' or (permittypemapped = 'Building' and housingunitsadded::number >= ${MAJOR_CONVERSION_HOMES}))`,
+      where: `applieddate >= '${monthsAgo(MONTHS_APPLIED)}' and (permittypedesc = 'New' or permittypemapped = 'Demolition' or (permittypemapped = 'Building' and housingunitsadded::number >= ${MAJOR_CONVERSION_HOMES}))`,
     }),
     seattle.fetchAllRows<Row>(datasets.landUse, {
       select: LAND_USE_COLUMNS.join(","),
-      where: `applieddate >= '${APPLIED_SINCE}' and permittypemapped = 'Master Use Permit'`,
+      where: `applieddate >= '${monthsAgo(MONTHS_APPLIED)}' and permittypemapped = 'Master Use Permit'`,
     }),
   ]);
   return onePerSite([
-    ...permits.flatMap((row) => toFiling(row, false) ?? []),
-    ...landUse.flatMap((row) => toFiling(row, true) ?? []),
+    ...permits.flatMap((row) => readPermit(row, false) ?? []),
+    ...landUse.flatMap((row) => readPermit(row, true) ?? []),
   ]);
 }

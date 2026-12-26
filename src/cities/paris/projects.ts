@@ -1,12 +1,12 @@
 import type { Stage, StoredProject } from "../types";
 import { communes } from "../france/communes";
-import { downloadJson } from "../france/download";
 import { downloadGazetteer } from "../france/gazetteer";
 import { latestPerPlace, locate, type Filed } from "../france/permit-projects";
 import { downloadPermits, isCurrent, likelyFloors, realDay, stageOf, type Permit } from "../france/sitadel";
+import { opendatasoft } from "../shared/opendatasoft";
 import { floorsOf, homesOf, kindFromText, plainText } from "./descriptions";
 
-const DATASET = "https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/autorisations-durbanisme-h";
+const DATASET = "autorisations-durbanisme-h";
 /** The same list as a table for people to read. */
 const TABLE = "https://opendata.paris.fr/explore/embed/dataset/autorisations-durbanisme-h/table/";
 const COLUMNS = [
@@ -72,9 +72,8 @@ const datesOf = (filing: Filing) => ({
   homes: homesOf(plainText(filing.description_travaux ?? "")),
 });
 
-async function fetchFilings(where: string) {
-  return downloadJson<Filing[]>(`${DATASET}/exports/json?${new URLSearchParams({ select: COLUMNS.join(","), where })}`);
-}
+const fetchFilings = (where: string) =>
+  opendatasoft("opendata.paris.fr").fetchExport<Filing>(DATASET, { select: COLUMNS.join(","), where });
 
 /** Filings with the changes made to them, by number. */
 export function groupFilings(filings: Filing[]) {

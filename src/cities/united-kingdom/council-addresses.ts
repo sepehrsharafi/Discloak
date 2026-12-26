@@ -1,6 +1,6 @@
 import type { LatLon } from "../types";
 import { siteAddress } from "./addresses";
-import { centerOf, findInLayer, quoted } from "./arcgis";
+import { centerOf, findInLayer, quoted, under } from "../shared/arcgis";
 import { plain, type Labeled } from "./places";
 
 /** The addresses of a council's planning applications, which fill gaps in OpenStreetMap. */
@@ -23,13 +23,6 @@ export function addressesIn(layer: string, field: string) {
       const found = await find({ where: `UPPER(${field}) LIKE ${quoted(`${start}%`)}` });
       return found.filter(({ label }) => plain(label).startsWith(plain(`${number} ${street}`)));
     },
-    around: ({ lat, lon }: LatLon, radius: number) =>
-      find({
-        geometry: `${lon},${lat}`,
-        geometryType: "esriGeometryPoint",
-        inSR: "4326",
-        distance: String(radius),
-        units: "esriSRUnit_Meter",
-      }),
+    around: (point: LatLon, radius: number) => find({ ...under(point), distance: String(radius), units: "esriSRUnit_Meter" }),
   };
 }

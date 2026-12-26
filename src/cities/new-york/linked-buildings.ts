@@ -1,8 +1,9 @@
 import type { LatLon, LinkedBuilding, LinkedBuildings } from "../types";
 import { addressOfLine, buildingAddress } from "./addresses";
+import { inBatches } from "@/lib/in-turns";
 import { boroughOf, lotIdFromNumber, lotIdFromParts, splitLotId } from "./lots";
 import { classifyOwner, hasNoOwner, isCompanyName, joinBrokenLine, namesOwnerOnly, recordedOwner } from "./owners";
-import { datasets, fetchInBatches, fetchRows, tableUrl, text } from "./socrata";
+import { datasets, fetchRows, IDS_AT_ONCE, quoted, tablePage } from "./socrata";
 import { normalizeOfficeStreet } from "./streets";
 
 type Registration = {
@@ -25,7 +26,7 @@ export type OfficeRow = {
 type LotRow = { bbl: string; address?: string; latitude?: string; longitude?: string };
 
 const IS_OWNER = "type='CorporateOwner'";
-const list = (ids: string[]) => ids.map(text).join(",");
+const list = (ids: string[]) => ids.map(quoted).join(",");
 
 /** Compares equal for one office, however its street was typed. */
 export function officeKey(row: OfficeRow) {
@@ -50,7 +51,7 @@ async function registrationsOfLot(lotId: string) {
   const { borough, block, lot } = splitLotId(lotId);
   return fetchRows<{ registrationid: string }>(datasets.registrations, {
     select: "registrationid",
-    where: `boroid=${text(borough)} and block=${text(block)} and lot=${text(lot)}`,
+    where: `boroid=${quoted(borough)} and block=${quoted(block)} and lot=${quoted(lot)}`,
   });
 }
 
@@ -61,13 +62,13 @@ export async function registrationsAtOffice(office: OfficeRow) {
   // The street is spelled in too many ways to ask for, so it is compared here.
   const rows = await fetchRows<OfficeRow>(datasets.registrationContacts, {
     select: "registrationid,businesshousenumber,businessstreetname,businesszip",
-    where: `${IS_OWNER} and businesshousenumber=${text(office.businesshousenumber!)} and businesszip=${text(office.businesszip!)}`,
+    where: `${IS_OWNER} and businesshousenumber=${quoted(office.businesshousenumber!)} and businesszip=${quoted(office.businesszip!)}`,
   });
   return [...new Set(rows.filter((row) => officeKey(row) === key).map((row) => row.registrationid))];
 }
 
 async function buildingsOf(registrationIds: string[], searchedLotId: string): Promise<LinkedBuilding[]> {
-  const registrations = await fetchInBatches(registrationIds, (batch) =>
+  const registrations = await inBatches(registrationIds, IDS_AT_ONCE, (batch) =>
     fetchRows<Registration>(datasets.registrations, {
       select: "registrationid,boroid,block,lot,housenumber,streetname",
       where: `registrationid in (${list(batch)})`,
@@ -80,8 +81,9 @@ async function buildingsOf(registrationIds: string[], searchedLotId: string): Pr
     }),
     searchedLotId,
   );
-  const lots = await fetchInBatches(
+  const lots = await inBatches(
     buildings.map((building) => building.lotId),
+    IDS_AT_ONCE,
     (batch) => fetchRows<LotRow>(datasets.lots, { select: "bbl,latitude,longitude", where: `bbl in (${batch.join(",")})` }),
   );
   const locations = new Map(lots.map((row) => [lotIdFromNumber(row.bbl), locationOf(row)]));
@@ -105,12 +107,12 @@ async function linkedByOffice(lotId: string): Promise<LinkedBuildings | null> {
   if (buildings.length === 0) return null;
   // The office may be somebody's home, and the owner may be recorded as a person. Neither is linked to.
   const named = owners.every((row) => isCompanyName(row.corporationname ?? ""));
-  const select = named ? "registrationid,type,corporationname" : "registrationid,type";
-  return { reason: "same_office", buildings, sourceUrl: tableUrl(datasets.registrationContacts, { select, where }) };
+  const columns = ["registrationid", "type", ...(named ? ["corporationname"] : [])];
+  return { reason: "same_office", buildings, sourceUrl: tablePage(datasets.registrationContacts, columns, where) };
 }
 
 async function linkedByOwnerName(lotId: string, recorded: string): Promise<LinkedBuildings> {
-  const where = `ownername=${text(recorded)}`;
+  const where = `ownername=${quoted(recorded)}`;
   const rows = await fetchRows<LotRow>(datasets.lots, { select: "bbl,address,latitude,longitude", where });
   const buildings = rows.flatMap((row) => {
     const id = lotIdFromNumber(row.bbl);
@@ -120,11 +122,8 @@ async function linkedByOwnerName(lotId: string, recorded: string): Promise<Linke
   return {
     reason: "same_owner_name",
     buildings: uniqueLots(buildings, lotId),
-    sourceUrl: tableUrl(datasets.lots, {
-      select: "bbl,address",
-      // A record such as "MAIN ST CORP C/O JANE DOE" must not end up in a link.
-      where: namesOwnerOnly(joinBrokenLine(recorded)) ? where : `bbl=${lotId}`,
-    }),
+    // A record such as "MAIN ST CORP C/O JANE DOE" must not end up in a link.
+    sourceUrl: tablePage(datasets.lots, ["bbl", "address"], namesOwnerOnly(joinBrokenLine(recorded)) ? where : `bbl=${lotId}`),
   };
 }
 

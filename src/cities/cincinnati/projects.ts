@@ -1,14 +1,12 @@
-import { openDataPortal } from "../canada-west/soda";
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { openDataPortal } from "../shared/socrata";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { cincinnati } from ".";
 
 const portal = openDataPortal("data.cincinnati-oh.gov");
 const PERMITS = "uhjb-xac9";
-/** Older applications are mostly abandoned or long finished. */
-const APPLIED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 /** The table also names companies and people who applied. They are never asked for. */
@@ -46,35 +44,26 @@ export function kindOf(row: Pick<Row, "permittypemapped" | "proposeduse">): Proj
 
 const isHome = (use = "") => /1-2-3 FM|R-[23]/.test(use);
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.originaladdress1);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.permitnum,
-      kind,
-      stage,
-      address,
-      district: "Cincinnati",
-      homes: kind === "new_building" && isHome(row.proposeduse) ? positive(row.units) : undefined,
-      filedOn: day(row.applieddate),
-      permittedOn: day(row.issueddate),
-      area: row.neighborhood && row.neighborhood !== "N/A" ? [row.neighborhood] : undefined,
-      ...roundedPoint(lat, lon),
-    },
-  };
-}
+export const readPermit = (row: Row) =>
+  toFiling({
+    id: row.permitnum,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.originaladdress1),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Cincinnati",
+    homes: isHome(row.proposeduse) ? positive(row.units) : undefined,
+    filedOn: day(row.applieddate),
+    permittedOn: day(row.issueddate),
+    neighborhood: row.neighborhood === "N/A" ? undefined : row.neighborhood,
+  });
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await portal.fetchAllRows<Row>(PERMITS, {
     select: COLUMNS.join(","),
     where:
-      `applieddate >= '${APPLIED_SINCE}' and ((permittypemapped = 'Building' and workclass in ('RNEW', 'CNEW')) or ` +
+      `applieddate >= '${monthsAgo(MONTHS_READ)}' and ((permittypemapped = 'Building' and workclass in ('RNEW', 'CNEW')) or ` +
       `(permittypemapped = 'Wrecking' and workclass in ('RDMO', 'CDMO')))`,
   });
-  return projectsIn(cincinnati, rows.flatMap((row) => toFiling(row) ?? []));
+  return projectsIn(cincinnati, rows.flatMap((row) => readPermit(row) ?? []));
 }

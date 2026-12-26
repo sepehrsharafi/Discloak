@@ -4,6 +4,7 @@ export const mesa: City = {
   id: "mesa",
   name: "Mesa",
   country: "United States",
+  state: "AZ",
   timeZone: "America/Phoenix",
   center: { lat: 33.4152, lon: -111.8315 },
   bounds: { south: 33.3, west: -111.9, north: 33.51, east: -111.58 },

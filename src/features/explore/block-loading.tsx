@@ -1,5 +1,5 @@
 import { site } from "@/site.config";
-import { PanelLoading } from "./panel-loading";
+import { PanelLoading } from "@/components/panel-loading";
 
 /** The search field and the panel before JavaScript runs. In the same places as in `Block`, so nothing jumps. */
 export function BlockLoading() {

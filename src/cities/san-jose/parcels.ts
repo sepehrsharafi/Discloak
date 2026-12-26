@@ -1,5 +1,6 @@
+import { inBatches } from "@/lib/in-turns";
 import type { LatLon } from "../types";
-import { centerOf, downloadLayer, findInLayer, quoted } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, findInLayer, quoted } from "../shared/arcgis";
 import type { Listed } from "../united-states/places";
 
 /** Every property of Santa Clara County. The city's own list of addresses is closed to visitors from abroad. */
@@ -23,19 +24,17 @@ export async function findParcels(params: Record<string, string>): Promise<Liste
 /** Where these properties are, by their number. */
 export async function locateParcels(numbers: string[]) {
   const wanted = [...new Set(numbers)].filter((number) => /^\d{8}$/.test(number));
+  const found = await inBatches(
+    wanted,
+    PARCELS_AT_ONCE,
+    (some) =>
+      downloadLayer<Row>(PARCELS, { where: `APN IN (${some.map(quoted).join(",")})`, outFields: ["APN"], shapes: true, rowId: "OBJECTID_1" }),
+    1,
+  );
   const spots = new Map<string, LatLon>();
-  for (let start = 0; start < wanted.length; start += PARCELS_AT_ONCE) {
-    const some = wanted.slice(start, start + PARCELS_AT_ONCE);
-    const found = await downloadLayer<Row>(PARCELS, {
-      where: `APN IN (${some.map(quoted).join(",")})`,
-      outFields: ["APN"],
-      shapes: true,
-      rowId: "OBJECTID_1",
-    });
-    for (const { attributes, geometry } of found) {
-      const spot = centerOf(geometry);
-      if (attributes.APN && spot) spots.set(attributes.APN, spot);
-    }
+  for (const { attributes, geometry } of found) {
+    const spot = centerOf(geometry);
+    if (attributes.APN && spot) spots.set(attributes.APN, spot);
   }
   return spots;
 }

@@ -1,3 +1,4 @@
+import { findInLayer, under } from "../shared/arcgis";
 import type { LatLon } from "../types";
 import { buildingAddress, fullStreet, splitLine } from "./addresses";
 import { lotIdFromNumber } from "./lots";
@@ -13,27 +14,17 @@ export type Lot = LatLon & { id: string; address?: string; squareFeet: number; b
 /** An address on one building. A place name is an address of its own, such as "1 Bryant Park". */
 export type Door = { houseNumber: string; street: string; isPlaceName: boolean };
 
-async function ask<Attributes>(layer: string, fields: string, question: Record<string, string>) {
-  const params = new URLSearchParams({ ...question, outFields: fields, returnGeometry: "false", f: "json" });
-  const response = await fetch(`${layer}/query?${params}`, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`The city map answered ${response.status}`);
-  // A failed query answers 200, with the problem inside.
-  const { features } = (await response.json()) as { features?: { attributes: Attributes }[] };
-  if (!features) throw new Error("The city map could not answer");
-  return features.map(({ attributes }) => attributes);
-}
+const PATIENCE = 10_000;
 
-const under = ({ lat, lon }: LatLon) => ({
-  geometry: `${lon},${lat}`,
-  geometryType: "esriGeometryPoint",
-  inSR: "4326",
-  spatialRel: "esriSpatialRelIntersects",
-});
+async function ask<Attributes>(layer: string, fields: string[], question: Record<string, string>) {
+  const found = await findInLayer<Attributes>(layer, fields, { ...question, returnGeometry: "false", resultRecordCount: "1000" }, PATIENCE);
+  return found.map(({ attributes }) => attributes);
+}
 
 type LotAttributes = { BBL: number; Address: string | null; Latitude: number; Longitude: number; LotArea: number; NumBldgs: number };
 
 async function findLot(question: Record<string, string>): Promise<Lot | null> {
-  const [found] = await ask<LotAttributes>(LOTS, "BBL,Address,Latitude,Longitude,LotArea,NumBldgs", question);
+  const [found] = await ask<LotAttributes>(LOTS, ["BBL", "Address", "Latitude", "Longitude", "LotArea", "NumBldgs"], question);
   const id = found && lotIdFromNumber(String(found.BBL));
   if (!id) return null;
   return {
@@ -52,12 +43,9 @@ export const lotById = (lotId: string) => findLot({ where: `BBL=${Number(lotId)}
 
 /** The outline of a lot, as rings of longitude and latitude. */
 export async function lotShape(lotId: string): Promise<number[][][]> {
-  const params = new URLSearchParams({ where: `BBL=${Number(lotId)}`, outFields: "BBL", outSR: "4326", f: "json" });
-  const response = await fetch(`${LOTS}/query?${params}`, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`The city map answered ${response.status}`);
-  const { features } = (await response.json()) as { features?: { geometry: { rings: number[][][] } }[] };
-  if (!features?.length) throw new Error(`The city map has no lot ${lotId}`);
-  return features[0].geometry.rings;
+  const [lot] = await findInLayer(LOTS, ["BBL"], { where: `BBL=${Number(lotId)}` }, PATIENCE);
+  if (!lot?.geometry || !("rings" in lot.geometry)) throw new Error(`The city map has no lot ${lotId}`);
+  return lot.geometry.rings;
 }
 
 /** Lots without a building share a number such as 2000000, which says nothing. */
@@ -65,7 +53,7 @@ export const realBuilding = (number: unknown) => (Number(number) % 1_000_000 ? N
 
 /** The city's number for the building under a point. */
 export async function buildingAt(point: LatLon) {
-  const [building] = await ask<{ BIN: number }>(BUILDINGS, "BIN", under(point));
+  const [building] = await ask<{ BIN: number }>(BUILDINGS, ["BIN"], under(point));
   return realBuilding(building?.BIN);
 }
 
@@ -77,7 +65,7 @@ type DoorAttributes = {
 };
 
 export async function doorsOf(building: number): Promise<Door[]> {
-  const doors = await ask<DoorAttributes>(DOORS, "HOUSE_NUMBER,HOUSE_NUMBER_SUFFIX,FULL_STREET_NAME,SPECIAL_CONDITION", {
+  const doors = await ask<DoorAttributes>(DOORS, ["HOUSE_NUMBER", "HOUSE_NUMBER_SUFFIX", "FULL_STREET_NAME", "SPECIAL_CONDITION"], {
     // Status 5 is a door that is gone.
     where: `BIN=${building} AND (ADDRESS_STATUS IS NULL OR ADDRESS_STATUS <> '5')`,
   });

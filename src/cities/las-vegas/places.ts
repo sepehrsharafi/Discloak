@@ -8,9 +8,9 @@ export const LOCATOR = "https://mapdata.lasvegasnevada.gov/clvgis/rest/services/
 const HALF_TYPED = 60;
 
 /** The county's list takes ten seconds to find an address, but is quick with a click. The city's locator is the opposite. */
-export const { fetchPlaceAt } = placesInLayer(addressLayers["las-vegas"]);
+export const { placeAt } = placesInLayer(addressLayers["las-vegas"]);
 
-export const { fetchPlaces } = placesFrom({
+export const { searchPlaces } = placesFrom({
   city: "Las Vegas",
   find: async ({ houseNumber, names }) => {
     const found = await locateAddress(LOCATOR, `${houseNumber} ${names[0]}`, HALF_TYPED);

@@ -8,6 +8,7 @@ export const norfolk: City = {
   id: "norfolk",
   name: "Norfolk",
   country: "United States",
+  state: "VA",
   timeZone: "America/New_York",
   center: { lat: 36.8508, lon: -76.2859 },
   bounds: { south: 36.82, west: -76.345, north: 36.97, east: -76.175 },

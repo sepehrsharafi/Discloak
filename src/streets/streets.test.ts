@@ -33,6 +33,8 @@ describe("what someone typed", () => {
   it("finds the number behind the street, and the house behind the apartment", () => {
     expect(readTyped("schermerhorn street 103")[0]).toEqual({ number: "103", street: "schermerhorn street" });
     expect(readTyped("Flat 2, 45 Amhurst Road")).toEqual([{ number: "45", street: "Amhurst Road" }]);
+    expect(readTyped("5/12 Smith Street")).toEqual([{ number: "12", street: "Smith Street" }]);
+    expect(readTyped("unit 5/12-14 Smith Street")).toEqual([{ number: "12-14", street: "Smith Street" }]);
   });
 });
 

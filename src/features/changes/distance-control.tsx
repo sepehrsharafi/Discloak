@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { memo } from "react";
-import { type Distance, distances } from "@/features/explore/view-state";
+import { type Distance, distances } from "@/lib/view-state";
 import { snap } from "@/lib/motion";
 
 type Props = { value: Distance; onChange: (distance: Distance) => void };

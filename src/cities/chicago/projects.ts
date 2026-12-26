@@ -1,14 +1,12 @@
 import { properCase } from "../canada-west/addresses";
-import { day, positive, roundedPoint } from "../records";
+import { day, MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { properAddress } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
+import { onePerSite, toFiling } from "../united-states/sites";
 import { chicago, datasets } from "./open-data";
 import { lotIdOf } from "./owners";
 
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 const MAJOR_CONVERSION_HOMES = 5;
 
 const NEW_CONSTRUCTION = "PERMIT - NEW CONSTRUCTION";
@@ -60,39 +58,30 @@ export function kindOf(row: Pick<Row, "permit_type" | "work_description" | "resi
   return garage >= 0 && garage <= building ? null : "new_building";
 }
 
-export function toFiling(row: Row, areas: Map<string, string>): Filing | null {
+export function readPermit(row: Row, areas: Map<string, string>) {
   const kind = kindOf(row);
-  const stage = stageOf(row);
-  const [lat, lon] = [Number(row.latitude), Number(row.longitude)];
-  if (!kind || !stage || !row.street_number || !row.street_name || !lat || !lon) return null;
   const work = row.work_description ?? "";
-  const address = properAddress(row.street_number, [row.street_direction, row.street_name].filter(Boolean).join(" "));
-  const area = areas.get(row.community_area ?? "");
-  const added = positive(row.residential_unit_change);
-  return {
-    keys: [address],
-    project: {
-      id: row.permit_,
-      kind,
-      stage,
-      address,
-      district: "Chicago",
-      lotId: lotIdOf(row.pin_list?.split("|")[0]),
-      floors: kind === "new_building" ? floorsIn(work) : undefined,
-      homes: kind === "new_building" ? (homesIn(work) ?? added) : undefined,
-      filedOn: day(row.application_start_date),
-      permittedOn: day(row.issue_date),
-      area: area ? [area] : undefined,
-      ...roundedPoint(lat, lon),
-    },
-  };
+  if (!row.street_number || !row.street_name) return null;
+  return toFiling({
+    id: row.permit_,
+    kind,
+    stage: stageOf(row),
+    address: properAddress(row.street_number, [row.street_direction, row.street_name].filter(Boolean).join(" ")),
+    spot: { lat: Number(row.latitude), lon: Number(row.longitude) },
+    district: "Chicago",
+    lotId: lotIdOf(row.pin_list?.split("|")[0]),
+    ...(kind === "new_building" && { floors: floorsIn(work), homes: homesIn(work) ?? positive(row.residential_unit_change) }),
+    filedOn: day(row.application_start_date),
+    permittedOn: day(row.issue_date),
+    neighborhood: areas.get(row.community_area ?? ""),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const [rows, communities] = await Promise.all([
     chicago.fetchAllRows<Row>(datasets.permits, {
       select: COLUMNS.join(","),
-      where: `issue_date >= '${ISSUED_SINCE}' and (permit_type in ('${NEW_CONSTRUCTION}', '${DEMOLITION}') or (permit_type = '${RENOVATION}' and residential_unit_change::number >= ${MAJOR_CONVERSION_HOMES}))`,
+      where: `issue_date >= '${monthsAgo(MONTHS_READ)}' and (permit_type in ('${NEW_CONSTRUCTION}', '${DEMOLITION}') or (permit_type = '${RENOVATION}' and residential_unit_change::number >= ${MAJOR_CONVERSION_HOMES}))`,
     }),
     chicago.fetchAllRows<{ area_numbe: string; community: string }>(datasets.communityAreas, {
       select: "area_numbe,community",
@@ -100,5 +89,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     }),
   ]);
   const areas = new Map(communities.map(({ area_numbe, community }) => [area_numbe, properCase(community).replace("Ohare", "O'Hare")]));
-  return onePerSite(rows.flatMap((row) => toFiling(row, areas) ?? []));
+  return onePerSite(rows.flatMap((row) => readPermit(row, areas) ?? []));
 }

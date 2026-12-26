@@ -21,22 +21,13 @@ const PROGRESS: Stage[] = ["on_hold", "proposed", "plans_approved", "approved_to
 /** Row houses can share one building number. Anything taller is a single building, whichever door a filing names. */
 const ROW_HOUSE_FLOORS = 6;
 
-function groupBy<Item>(items: Item[], keyOf: (item: Item) => string) {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  return [...groups.values()];
-}
-
 const doorOf = ({ houseNumber, street }: Filing) =>
   `${houseNumber.toUpperCase().replace(/\s/g, "")} ${normalizeStreet(street)}`;
 
 /** Splits filings with the same building number into those that are really about one building. */
 function buildingsIn<Item extends Filing>(filings: Item[]) {
   const isTower = filings.some(({ kind, floors = 0 }) => kind === "conversion" && floors > ROW_HOUSE_FLOORS);
-  return isTower ? [filings] : groupBy(filings, doorOf);
+  return isTower ? [filings] : [...Map.groupBy(filings, doorOf).values()];
 }
 
 const newHomes = ({ kind, homes = 0, homesBefore = 0 }: Filing) => (kind === "conversion" ? Math.abs(homes - homesBefore) : 0);
@@ -52,6 +43,6 @@ const byWeight = (a: Filing, b: Filing) =>
 /** Every floor of an office tower can have its own filing. This keeps one per building and kind. */
 export function onePerBuilding<Item extends Filing>(filings: Item[]): Item[] {
   const known = filings.filter((filing) => filing.buildingId);
-  const buildings = groupBy(known, ({ kind, buildingId }) => `${kind} ${buildingId}`).flatMap(buildingsIn);
+  const buildings = [...Map.groupBy(known, ({ kind, buildingId }) => `${kind} ${buildingId}`).values()].flatMap(buildingsIn);
   return [...buildings.map((group) => group.sort(byWeight)[0]), ...filings.filter((filing) => !filing.buildingId)];
 }

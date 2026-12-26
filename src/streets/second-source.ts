@@ -1,6 +1,6 @@
 import { cacheLife } from "next/cache";
 import type { City, LatLon } from "@/cities/types";
-import { searchStreets } from "@/cities/united-kingdom/photon";
+import { searchStreets } from "@/cities/shared/photon";
 import { properAddress } from "@/cities/united-states/addresses";
 import { contains, distanceBetween } from "@/lib/geo";
 import type { Street } from "./street-index";
@@ -16,14 +16,6 @@ const CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddre
 const PATIENCE = 4_000;
 /** Meters. Farther from the middle of the street, it is one with the same name in another town. */
 const SAME_STREET = 25_000;
-
-const STATES: Record<string, string> = {
-  "new-york": "NY", "los-angeles": "CA", "san-francisco": "CA", "san-diego": "CA", chicago: "IL", boston: "MA", miami: "FL",
-  seattle: "WA", philadelphia: "PA", washington: "DC", austin: "TX", dallas: "TX", "fort-worth": "TX", "san-antonio": "TX",
-  arlington: "TX", denver: "CO", nashville: "TN", columbus: "OH", cleveland: "OH", cincinnati: "OH", "las-vegas": "NV",
-  raleigh: "NC", minneapolis: "MN", mesa: "AZ", "new-orleans": "LA", pittsburgh: "PA", milwaukee: "WI", "san-jose": "CA",
-  orlando: "FL", norfolk: "VA", buffalo: "NY",
-};
 
 export type House = LatLon & { label: string };
 
@@ -46,11 +38,10 @@ async function fromMap(city: City, number: string, street: Street): Promise<Hous
 
 /** The census knows the numbers at both ends of every block in the country, and works out where a house has to be. */
 async function fromCensus(city: City, number: string, street: Street): Promise<House[]> {
-  const state = STATES[city.id];
-  if (!state) return [];
+  if (!city.state) return [];
   const town = city.id === "new-york" ? street.district : city.name;
   const params = new URLSearchParams({
-    address: `${number} ${street.name}, ${town}, ${state}`, benchmark: "Public_AR_Current", format: "json",
+    address: `${number} ${street.name}, ${town}, ${city.state}`, benchmark: "Public_AR_Current", format: "json",
   });
   const response = await fetch(`${CENSUS}?${params}`, { signal: AbortSignal.timeout(PATIENCE) });
   if (!response.ok) throw new Error(`The census answered ${response.status}`);

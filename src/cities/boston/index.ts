@@ -12,6 +12,7 @@ export const boston: City = {
   id: "boston",
   name: "Boston",
   country: "United States",
+  state: "MA",
   timeZone: "America/New_York",
   center: { lat: 42.3554, lon: -71.0603 },
   bounds: { south: 42.225, west: -71.195, north: 42.4, east: -70.98 },

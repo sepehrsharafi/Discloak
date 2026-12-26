@@ -1,31 +1,12 @@
-import { cacheLife } from "next/cache";
-import type { CitySource, LatLon } from "../types";
+import type { CitySource } from "../types";
+import { placesInLayer } from "../united-states/address-layer";
+import { addressLayers } from "../united-states/address-layers";
 import { fetchLinkedBuildings, fetchOwner } from "./owners";
-import { fetchPlaceAt, fetchPlaces } from "./places";
 import { projectSourceUrl } from "./projects";
 
-async function searchPlaces(query: string) {
-  "use cache";
-  cacheLife("days");
-  return fetchPlaces(query);
-}
-
-async function placeAt(point: LatLon) {
-  "use cache";
-  cacheLife("days");
-  return fetchPlaceAt(point);
-}
-
-async function owner(lotId: string) {
-  "use cache";
-  cacheLife("days");
-  return fetchOwner(lotId);
-}
-
-async function linkedBuildings(lotId: string) {
-  "use cache";
-  cacheLife("days");
-  return fetchLinkedBuildings(lotId);
-}
-
-export const miamiSource: CitySource = { projectSourceUrl, searchPlaces, placeAt, owner, linkedBuildings };
+export const source: CitySource = {
+  projectSourceUrl,
+  ...placesInLayer(addressLayers.miami),
+  owner: fetchOwner,
+  linkedBuildings: fetchLinkedBuildings,
+};

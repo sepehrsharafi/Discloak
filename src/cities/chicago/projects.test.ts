@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { lotIdOf } from "./owners";
-import { kindOf, projectSourceUrl, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, stageOf, readPermit } from "./projects";
 
 const built = (work_description: string) => kindOf({ permit_type: "PERMIT - NEW CONSTRUCTION", work_description });
 
@@ -34,7 +34,7 @@ it("reads a permit with its lot and community", () => {
     street_name: "WOLFRAM ST", work_description: "FULL BUILDING PERMIT FOR 2-STORY SINGLE FAMILY RESIDENCE", pin_list: "1430225002 | 1430225003",
     community_area: "6", latitude: "41.93", longitude: "-87.67",
   };
-  expect(toFiling(row, new Map([["6", "Lake View"]]))?.project).toMatchObject({
+  expect(readPermit(row, new Map([["6", "Lake View"]]))?.project).toMatchObject({
     address: "1653 West Wolfram Street", lotId: "14302250020000", floors: 2, homes: 1, area: ["Lake View"],
   });
 });

@@ -1,5 +1,5 @@
 import type { ProjectKind, Stage } from "../types";
-import { type Query, fetchRecords } from "../canada-east/ckan";
+import { type Query, fetchRecords } from "../shared/ckan";
 import { readFloors } from "./descriptions";
 
 /** Building permits that are not closed yet, one row per permit and revision. */

@@ -10,8 +10,9 @@ import { gzipSync, inflateRawSync } from "node:zlib";
 import { close, hasDatabase } from "@/db";
 import { loadKeys } from "@/db/keys";
 import { createTables, saveOwners } from "@/db/save";
+import { roundedPoint } from "../records";
 import { labelOf } from "./addresses";
-import { communes, districtName, lotIdFromParts, roundPoint, type Commune } from "./communes";
+import { communes, districtName, lotIdFromParts, type Commune } from "./communes";
 import { download, downloadJson } from "./download";
 import { addressOnLot, downloadGazetteer, type Gazetteer } from "./gazetteer";
 import { classifyRight, displayName, isPrivatelyOwned, ownerOf, type Right } from "./owner-names";
@@ -86,7 +87,7 @@ export function readRights(commune: Commune, text: string) {
 function placeLot(gazetteer: Gazetteer, lotId: string): OwnedLot {
   const address = addressOnLot(gazetteer, lotId);
   if (!address) return [lotId];
-  const { lat, lon } = roundPoint(address);
+  const { lat, lon } = roundedPoint(address.lat, address.lon);
   return [lotId, labelOf(address), lat, lon];
 }
 

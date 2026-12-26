@@ -5,7 +5,7 @@ import type { City } from "@/cities/types";
 import { DataNote } from "@/components/data-note";
 import { Facts } from "@/components/facts";
 import { KindGlyph } from "@/components/kind-glyph";
-import { viewHref } from "@/features/explore/view-state";
+import { viewHref } from "@/lib/view-state";
 import { answerFor, approvalLabel, finishRange, kindLabels, monthAndYear, stageLabel } from "@/lib/describe";
 import { areaTitle, districtName } from "@/lib/place-name";
 import { Background } from "./background";

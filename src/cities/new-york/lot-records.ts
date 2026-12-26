@@ -1,8 +1,9 @@
 import type { LatLon } from "../types";
 import { distanceBetween } from "@/lib/geo";
+import { inBatches } from "@/lib/in-turns";
 import { fullStreet, splitLine } from "./addresses";
 import { lotIdFromNumber } from "./lots";
-import { datasets, fetchInBatches, fetchRows } from "./socrata";
+import { datasets, DOWNLOAD, fetchRows, IDS_AT_ONCE } from "./socrata";
 import { normalizeStreet } from "./streets";
 
 /** What the city's land records say about one lot. */
@@ -19,11 +20,11 @@ type LotRow = {
 };
 
 export async function fetchLotRecords(lotIds: string[]) {
-  const rows = await fetchInBatches(lotIds, (batch) =>
+  const rows = await inBatches(lotIds, IDS_AT_ONCE, (batch) =>
     fetchRows<LotRow>(datasets.lots, {
       select: "bbl,address,latitude,longitude,numfloors,unitsres,lotarea",
       where: `bbl in (${batch.join(",")})`,
-    }),
+    }, DOWNLOAD),
   );
   return new Map(
     rows.map((row): [string | undefined, LotRecord] => [

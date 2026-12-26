@@ -7,6 +7,7 @@ export const bristol: City = {
   name: "Bristol",
   country: "United Kingdom",
   timeZone: "Europe/London",
+  osmBorder: "City of Bristol",
   center: { lat: 51.4545, lon: -2.5879 },
   bounds,
   planningOnly: true,

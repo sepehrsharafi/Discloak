@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { cityLookup, readAddress, readLocation, readLot } from "./lookup";
+import { cityLookup, FROM_DATABASE, readAddress, readLocation, readLot } from "./lookup";
 
 vi.mock("@/cities/server", () => ({ getCitySource: (id: string) => (id === "new-york" ? {} : undefined) }));
 
@@ -36,6 +36,17 @@ describe("answers", () => {
     const response = await ask("new-york", "lot=3001747501", async () => null);
     expect(response.status).toBe(200);
     expect(await response.json()).toBeNull();
+  });
+
+  test("what the database knows may be kept for a while, but no error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const kept = async (answer: () => Promise<unknown>) => {
+      const request = new Request("http://localhost/api/new-york/nearby?lot=1");
+      const response = await cityLookup(readLot, answer, FROM_DATABASE)(request, { params: Promise.resolve({ city: "new-york" }) });
+      return response.headers.get("Cache-Control");
+    };
+    expect(await kept(async () => [])).toContain("s-maxage=3600");
+    expect(await kept(() => Promise.reject(new Error("asleep")))).toBeNull();
   });
 
   test("bad input, unknown cities and silent sources each have their own status", async () => {

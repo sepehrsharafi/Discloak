@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayOf, kindOf, projectSourceUrl, toFiling } from "./projects";
+import { dayOf, kindOf, projectSourceUrl, readPermit } from "./projects";
 
 const row = {
   permit_number: "RES-NEW-26-001956", permit_type: "Residential New Construction Permit", issued_date: "12/01/26", street_address: "3330 BEALL ST",
@@ -8,9 +8,9 @@ const row = {
 const spot = { lat: 32.79, lon: -96.72 };
 
 it("reads a permit and looks up where it is", () => {
-  expect(toFiling(row, () => spot)?.project).toMatchObject({ address: "3330 Beall Street", homes: 1, permittedOn: "2026-12-01", ...spot });
-  expect(toFiling(row, () => undefined)).toBeNull();
-  expect(toFiling({ ...row, issued_date: undefined }, () => spot)).toBeNull();
+  expect(readPermit(row, () => spot)?.project).toMatchObject({ address: "3330 Beall Street", homes: 1, permittedOn: "2026-12-01", ...spot });
+  expect(readPermit(row, () => undefined)).toBeNull();
+  expect(readPermit({ ...row, issued_date: undefined }, () => spot)).toBeNull();
 });
 
 it("tells buildings from what stands beside them", () => {

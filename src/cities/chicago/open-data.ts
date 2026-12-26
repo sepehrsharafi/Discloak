@@ -1,6 +1,6 @@
-import { openDataPortal } from "../canada-west/soda";
+import { openDataPortal } from "../shared/socrata";
 
-export { text } from "../canada-west/soda";
+export { quoted } from "../shared/sql";
 
 export const chicago = openDataPortal("data.cityofchicago.org");
 /** Addresses and land records are kept by the county. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { properAddress, properCase, readTypedAddress, streetTypeCode } from "./addresses";
-import { floorsIn, homesIn } from "./descriptions";
+import { floorsIn, homesIn } from "../shared/descriptions";
 
 describe("properAddress", () => {
   it("writes street types in full and keeps quadrants", () => {

@@ -4,6 +4,7 @@ export const newOrleans: City = {
   id: "new-orleans",
   name: "New Orleans",
   country: "United States",
+  state: "LA",
   timeZone: "America/Chicago",
   center: { lat: 29.9511, lon: -90.0715 },
   bounds: { south: 29.86, west: -90.145, north: 30.08, east: -89.72 },

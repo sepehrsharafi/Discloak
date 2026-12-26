@@ -4,7 +4,7 @@ import type { City } from "@/cities/types";
 import { answerFor, kindLabels, stageLabel } from "@/lib/describe";
 import { pageMetadata } from "@/lib/page-metadata";
 import { districtName } from "@/lib/place-name";
-import { readBrowsedCity, readView } from "./view-state";
+import { readBrowsedCity, readView } from "@/lib/view-state";
 
 /** Addresses come from the link, where anyone can write anything. Long enough for real ones. */
 const LONGEST_NAME = 70;

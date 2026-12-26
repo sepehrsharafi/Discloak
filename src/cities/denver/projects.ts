@@ -1,9 +1,9 @@
-import { positive, roundedPoint } from "../records";
+import { MONTHS_READ, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, quoted, recordPage, type Shape } from "../shared/arcgis";
 import { addressLayers } from "../united-states/address-layers";
 import { dayOfTime, isProbablyDone, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { withWholeStreets } from "../united-states/whole-streets";
 import { denver } from ".";
 
@@ -13,8 +13,6 @@ const LAYERS = {
   COMMCON: `${DENVER}/ODC_DEV_COMMERCIALCONSTPERMIT_P/FeatureServer/317`,
   DEMO: `${DENVER}/ODC_DEV_DEMOLITIONPERMIT_P/FeatureServer/318`,
 };
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 
 /** The tables also name contractors. They are never asked for. */
 const COLUMNS = [
@@ -47,31 +45,25 @@ export function stageOf(row: Pick<Row, "PERMIT_NUM" | "CANCEL" | "FINAL_DATE" | 
   return row.PERMIT_NUM.includes("RESCON") && isProbablyDone(dayOfTime(row.DATE_ISSUED), 1) ? "finished" : "approved_to_build";
 }
 
-export function toFiling(row: Row, shape: Shape | undefined, kind: ProjectKind): Filing | null {
-  const stage = stageOf(row);
-  const address = siteAddress(row.ADDRESS?.replace(/ (?:\d+ BLDG|SF[RD]|ADU|(?:1\/2 )?DUPLEX|TOWNHOME)\b.*$|(?<=\d(?:ST|ND|RD|TH)) \d+$/i, ""));
-  const spot = centerOf(shape);
+export function readPermit(row: Row, shape: Shape | undefined, kind: ProjectKind) {
   // "1250 S CLARKSON ST GARAGE" is the only sign of what will be new there.
-  if (!stage || !address || !spot || /\b(?:gar|garage|carport|shed)\b/i.test(row.ADDRESS ?? "")) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.PERMIT_NUM,
-      kind,
-      stage,
-      address,
-      district: "Denver",
-      homes: kind === "new_building" ? positive(row.UNITS) : undefined,
-      filedOn: dayOfTime(row.DATE_RECEIVED),
-      permittedOn: dayOfTime(row.DATE_ISSUED),
-      area: row.NEIGHBORHOOD ? [row.NEIGHBORHOOD] : undefined,
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
+  if (/\b(?:gar|garage|carport|shed)\b/i.test(row.ADDRESS ?? "")) return null;
+  return toFiling({
+    id: row.PERMIT_NUM,
+    kind,
+    stage: stageOf(row),
+    address: siteAddress(row.ADDRESS?.replace(/ (?:\d+ BLDG|SF[RD]|ADU|(?:1\/2 )?DUPLEX|TOWNHOME)\b.*$|(?<=\d(?:ST|ND|RD|TH)) \d+$/i, "")),
+    spot: centerOf(shape),
+    district: "Denver",
+    homes: positive(row.UNITS),
+    filedOn: dayOfTime(row.DATE_RECEIVED),
+    permittedOn: dayOfTime(row.DATE_ISSUED),
+    neighborhood: row.NEIGHBORHOOD,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
-  const since = `DATE_ISSUED>=DATE '${ISSUED_SINCE}'`;
+  const since = `DATE_ISSUED>=DATE '${monthsAgo(MONTHS_READ)}'`;
   const download = (layer: string, where: string) => downloadLayer<Row>(layer, { where, outFields: COLUMNS, shapes: true });
   const isNew = `${since} AND UPPER(CLASS) IN ('NEW BUILDING','1 - NEW BUILDING')`;
   const [houses, larger, demolitions] = await Promise.all([
@@ -80,8 +72,8 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     download(LAYERS.DEMO, `${since} AND UPPER(CLASS) LIKE '%WRECK%'`),
   ]);
   const projects = projectsIn(denver, [
-    ...[...houses, ...larger].flatMap(({ attributes, geometry }) => toFiling(attributes, geometry, "new_building") ?? []),
-    ...demolitions.flatMap(({ attributes, geometry }) => toFiling(attributes, geometry, "demolition") ?? []),
+    ...[...houses, ...larger].flatMap(({ attributes, geometry }) => readPermit(attributes, geometry, "new_building") ?? []),
+    ...demolitions.flatMap(({ attributes, geometry }) => readPermit(attributes, geometry, "demolition") ?? []),
   ]);
   return withWholeStreets(addressLayers.denver, projects);
 }

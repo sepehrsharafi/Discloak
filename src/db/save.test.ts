@@ -9,7 +9,7 @@ import { knownBuildingPhoto } from "@/photos/known-buildings";
 import { addressKey } from "@/photos/address-key";
 import { streetsOf } from "@/streets/street-store";
 import { findStreets } from "@/streets/street-index";
-import { createTables, saveLobbying, saveOwners, savePhotos, saveProjects, saveStreets } from "./save";
+import { checkComplete, createTables, saveLobbying, saveOwners, savePhotos, saveProjects, saveStreets } from "./save";
 
 const database = new PGlite();
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
@@ -90,6 +90,14 @@ describe("projects", () => {
     expect((await allPages("boston"))[0].main.floors).toBe(4);
     expect(await allPages("seattle")).toHaveLength(3);
   });
+});
+
+it("turns down a download that lost many projects, but not one that lost a few", async () => {
+  const many = Array.from({ length: 10 }, (_, index) => project(`m${index}`, `${index + 1} Main Street`));
+  await checkComplete("denver", []);
+  await saveProjects("denver", "2026-12-25T10:00:00.000Z", many);
+  await checkComplete("denver", many.slice(2));
+  await expect(checkComplete("denver", many.slice(5))).rejects.toThrow("only 5 projects");
 });
 
 describe("for search engines", () => {

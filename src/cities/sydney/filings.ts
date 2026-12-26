@@ -1,5 +1,7 @@
 import type { LatLon } from "../types";
 import { splitAddress } from "../australia/addresses";
+import { inTurns } from "@/lib/in-turns";
+import { patiently } from "../shared/request";
 
 /**
  * The NSW Planning Portal's open data. It is asked with headers rather than a
@@ -125,37 +127,28 @@ export function readFiling(raw: RawFiling): Filing {
 
 type Page = { TotalPages: number; Application: RawFiling[] };
 
-async function fetchPage(dataset: string, filters: object, page: number): Promise<Page> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetch(`${API}/${dataset}`, {
-        headers: { PageSize: String(PAGE_SIZE), PageNumber: String(page), filters: JSON.stringify({ filters }) },
-        signal: AbortSignal.timeout(120_000),
-      });
-      const answer = (await response.json()) as Partial<Page>;
-      if (!answer.Application || !answer.TotalPages) throw new Error(`${dataset} answered ${response.status}`);
-      return { TotalPages: answer.TotalPages, Application: answer.Application };
-    } catch (error) {
-      if (attempt === ATTEMPTS) throw error;
-      await new Promise((resolve) => setTimeout(resolve, attempt * 3000));
-    }
-  }
-}
+const fetchPage = (dataset: string, filters: object, page: number) =>
+  patiently(async (): Promise<Page> => {
+    const response = await fetch(`${API}/${dataset}`, {
+      headers: { PageSize: String(PAGE_SIZE), PageNumber: String(page), filters: JSON.stringify({ filters }) },
+      signal: AbortSignal.timeout(120_000),
+    });
+    const answer = (await response.json()) as Partial<Page>;
+    if (!answer.Application || !answer.TotalPages) throw new Error(`${dataset} answered ${response.status}`);
+    return { TotalPages: answer.TotalPages, Application: answer.Application };
+  }, ATTEMPTS);
 
 async function fetchFilings(dataset: string, since: string, filters: object = {}) {
   const query = { CouncilName: COUNCILS, LodgementDateFrom: since, ...filters };
   const first = await fetchPage(dataset, query, 1);
+  const rest = await inTurns(
+    Array.from({ length: first.TotalPages - 1 }, (_, index) => index + 2),
+    (page) => fetchPage(dataset, query, page),
+    AT_ONCE,
+  );
   // A filing that arrives during the download can push another onto the next page.
-  const filings = new Map(first.Application.map((raw) => [raw.PlanningPortalApplicationNumber, readFiling(raw)]));
-  let next = 2;
-  const work = async () => {
-    while (next <= first.TotalPages) {
-      const page = await fetchPage(dataset, query, next++);
-      for (const raw of page.Application) filings.set(raw.PlanningPortalApplicationNumber, readFiling(raw));
-    }
-  };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
-  return [...filings.values()];
+  const filings = [first, ...rest].flatMap(({ Application }) => Application).map(readFiling);
+  return [...new Map(filings.map((filing) => [filing.id, filing])).values()];
 }
 
 /** Everything lodged since a day. Takes around ten minutes, nearly all of it waiting. */

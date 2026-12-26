@@ -7,6 +7,7 @@ export const buffalo: City = {
   id: "buffalo",
   name: "Buffalo",
   country: "United States",
+  state: "NY",
   timeZone: "America/New_York",
   center: { lat: 42.8864, lon: -78.8784 },
   bounds: { south: 42.825, west: -78.92, north: 42.967, east: -78.795 },

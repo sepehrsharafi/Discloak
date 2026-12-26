@@ -4,6 +4,7 @@ export const arlington: City = {
   id: "arlington",
   name: "Arlington",
   country: "United States",
+  state: "TX",
   timeZone: "America/Chicago",
   center: { lat: 32.7357, lon: -97.1081 },
   bounds: { south: 32.58, west: -97.24, north: 32.82, east: -97.03 },

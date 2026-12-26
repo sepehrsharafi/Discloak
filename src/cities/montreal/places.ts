@@ -1,7 +1,7 @@
 import type { LatLon, Place } from "../types";
-import { fetchSql, text } from "../canada-east/ckan";
-import { askAgain, SEARCH_TIMEOUT } from "../canada-east/ask-again";
-import { searchTyped } from "../canada-east/typed-address";
+import { fetchSql, quoted } from "../shared/ckan";
+import { askAgain, SEARCH_TIMEOUT } from "../shared/ask-again";
+import { searchTyped } from "../shared/typed-address";
 import { boundsAround, distanceBetween } from "@/lib/geo";
 import { type AddressRow, addressFromParts, matchTyped, nameWords } from "./addresses";
 import { districtAt } from "./districts";
@@ -16,7 +16,7 @@ const SUGGESTIONS = 8;
 type Row = AddressRow & { LONGITUDE: string; LATITUDE: string };
 
 const fetchRows = (where: string, limit: number) =>
-  askAgain(() => fetchSql<Row>(`SELECT ${COLUMNS} FROM ${ADDRESSES} WHERE ${where} LIMIT ${limit}`, SEARCH_TIMEOUT));
+  askAgain(() => fetchSql<Row>("montreal", `SELECT ${COLUMNS} FROM ${ADDRESSES} WHERE ${where} LIMIT ${limit}`, SEARCH_TIMEOUT));
 
 /** The list covers the whole island. Other towns, such as Westmount, are left out. */
 async function toPlace(row: Row, number: string | number): Promise<Place | null> {
@@ -34,7 +34,7 @@ async function findAddresses(typed: string): Promise<Place[]> {
   const number = Number(digits);
   const longest = words.toSorted((a, b) => b.length - a.length)[0];
   const rows = await fetchRows(
-    `"ADDR_DE"::int <= ${number} AND "ADDR_A"::int >= ${number} AND ${WITHOUT_ACCENTS} LIKE ${text(`%${longest}%`)}`,
+    `"ADDR_DE"::int <= ${number} AND "ADDR_A"::int >= ${number} AND ${WITHOUT_ACCENTS} LIKE ${quoted(`%${longest}%`)}`,
     100,
   );
   const places = await Promise.all(rows.map((row) => toPlace(row, number)));
@@ -46,9 +46,9 @@ async function findAddresses(typed: string): Promise<Place[]> {
     .map(({ place }) => place);
 }
 
-export const fetchPlaces = async (query: string) => (await searchTyped(query, findAddresses)).slice(0, SUGGESTIONS);
+export const searchPlaces = async (query: string) => (await searchTyped(query, findAddresses)).slice(0, SUGGESTIONS);
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const { south, north, west, east } = boundsAround(point, CLOSE_ENOUGH);
   const rows = await fetchRows(
     `"LATITUDE"::float8 BETWEEN ${south} AND ${north} AND "LONGITUDE"::float8 BETWEEN ${west} AND ${east}`,

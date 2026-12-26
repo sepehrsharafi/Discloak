@@ -1,5 +1,5 @@
 import type { Building } from "@/cities/france/buildings";
-import { areaOn, contains, distanceToShape, type Geometry } from "@/cities/france/shapes";
+import { areaOn, contains, distanceToShape, type Geometry } from "@/cities/shared/shapes";
 import type { LatLon } from "@/cities/types";
 import { boundsAround } from "@/lib/geo";
 import { FIELD_OF_VIEW } from "./panorama";

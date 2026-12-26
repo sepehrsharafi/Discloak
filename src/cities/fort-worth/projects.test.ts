@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homesOf, isBuilding, projectSourceUrl, spotIn, stageOf, toFiling } from "./projects";
+import { homesOf, isBuilding, projectSourceUrl, spotIn, stageOf, readPermit } from "./projects";
 
 const row = {
   Permit_No: "PB26-12848", Permit_Type: "Residential Building Permit", Addr_No: 2921, Direction: null, Street_Name: "8TH", Street_Suffix: "AVE",
@@ -9,11 +9,11 @@ const row = {
 const spot = { lat: 32.7, lon: -97.34 };
 
 it("reads a permit and looks up where it is", () => {
-  expect(toFiling(row, (address) => (address === "2921 8th Avenue" ? spot : undefined))?.project).toMatchObject({
+  expect(readPermit(row, (address) => (address === "2921 8th Avenue" ? spot : undefined))?.project).toMatchObject({
     address: "2921 8th Avenue", homes: 1, stage: "approved_to_build", filedOn: "2026-09-10", permittedOn: "2026-10-26", ...spot,
   });
-  expect(toFiling(row, () => undefined)).toBeNull();
-  expect(toFiling({ ...row, Street_Name: "FOR REVIEW ONLY", Street_Suffix: "WAY" }, () => spot)).toBeNull();
+  expect(readPermit(row, () => undefined)).toBeNull();
+  expect(readPermit({ ...row, Street_Name: "FOR REVIEW ONLY", Street_Suffix: "WAY" }, () => spot)).toBeNull();
   expect(spotIn({ Location_1: "(32.73028852925377, -97.369505002339551)" })).toEqual({ lat: 32.730289, lon: -97.369505 });
 });
 

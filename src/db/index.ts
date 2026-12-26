@@ -5,8 +5,8 @@ neonConfig.poolQueryViaFetch = true;
 
 type Rows = <Row>(sql: string, values?: unknown[]) => Promise<Row[]>;
 
-/** Few per server. Many small servers share one database. */
-const CONNECTIONS = 5;
+/** Few per server. Many small servers share one database. Whoever saves more at once than this may be turned away. */
+export const CONNECTIONS = 5;
 
 let pool: Pool | undefined;
 
@@ -29,30 +29,33 @@ function open() {
 
 /** The connection was lost before an answer came. A database that wakes up or moves does that. */
 const isDropped = (error: unknown) =>
-  /ECONNRESET|EPIPE|fetch failed|Connection terminated|57P01/.test(`${(error as { code?: string }).code} ${error}`);
+  /ECONNRESET|EPIPE|fetch failed|Connection terminated|57P01|trying to connect/.test(`${(error as { code?: string }).code} ${error}`);
 
-export const query: Rows = async <Row>(sql: string, values?: unknown[]) => {
-  const ask = async () => (await open().query(sql, values)).rows as Row[];
-  return ask().catch((error) => {
+const onceMore = <Answer>(ask: () => Promise<Answer>) =>
+  ask().catch((error) => {
     if (isDropped(error)) return ask();
     throw error;
   });
-};
 
-/** Everything or nothing, so visitors never see half a city. */
-export async function transaction(work: (query: Rows) => Promise<void>) {
-  const client = await open().connect();
-  try {
-    await client.query("begin");
-    await work(async <Row>(sql: string, values?: unknown[]) => (await client.query(sql, values)).rows as Row[]);
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+export const query: Rows = <Row>(sql: string, values?: unknown[]) =>
+  onceMore(async () => (await open().query(sql, values)).rows as Row[]);
+
+/** Everything or nothing, so visitors never see half a city. When the connection drops, it starts over. */
+export const transaction = (work: (query: Rows) => Promise<void>) =>
+  onceMore(async () => {
+    const client = await open().connect();
+    try {
+      await client.query("begin");
+      await work(async <Row>(sql: string, values?: unknown[]) => (await client.query(sql, values)).rows as Row[]);
+      await client.query("commit");
+      client.release();
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      // A broken connection is thrown away, so that nobody gets it again.
+      client.release(isDropped(error));
+      throw error;
+    }
+  });
 
 /** For scripts, which would otherwise wait for idle connections. */
 export async function close() {

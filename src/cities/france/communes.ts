@@ -1,5 +1,3 @@
-import type { LatLon } from "../types";
-
 /** One of the three French cities that are split into arrondissements. */
 export type Commune = {
   id: "paris" | "lyon" | "marseille";
@@ -71,5 +69,3 @@ export function lotIdFromParts(district: string, prefix: string, section: string
   if (!/^[0-9A-Z]{1,2}$/.test(section) || !/^\d{1,4}$/.test(number)) return null;
   return `${district}${prefix}${section.padStart(2, "0")}${number.padStart(4, "0")}`;
 }
-
-export const roundPoint = ({ lat, lon }: LatLon) => ({ lat: Number(lat.toFixed(6)), lon: Number(lon.toFixed(6)) });

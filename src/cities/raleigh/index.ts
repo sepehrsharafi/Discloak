@@ -7,6 +7,7 @@ export const raleigh: City = {
   id: "raleigh",
   name: "Raleigh",
   country: "United States",
+  state: "NC",
   timeZone: "America/New_York",
   center: { lat: 35.7796, lon: -78.6382 },
   bounds: { south: 35.7, west: -78.83, north: 35.98, east: -78.46 },

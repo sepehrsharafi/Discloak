@@ -1,16 +1,14 @@
-import { openDataPortal } from "../canada-west/soda";
-import { day, monthsAgo } from "../records";
+import { openDataPortal } from "../shared/socrata";
+import { day, MONTHS_READ, monthsAgo } from "../records";
 import type { LatLon, ProjectKind, Stage, StoredProject } from "../types";
 import { locateInLayer } from "../united-states/address-layer";
 import { addressLayers } from "../united-states/address-layers";
 import { projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { norfolk } from ".";
 
 const portal = openDataPortal("data.norfolk.gov");
 const PERMITS = "fahm-yuh4";
-/** Older applications are mostly abandoned or long finished. */
-const APPLIED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 const COLUMNS = [
@@ -49,36 +47,28 @@ export function homesOf({ use_group = "", use_type }: Pick<Row, "use_group" | "u
   return use_type !== "Multi Family Dwelling" && /single family|townhouse|carriage house/i.test(use_group) ? 1 : undefined;
 }
 
-export function toFiling(row: Row, spotOf: (address: string) => LatLon | undefined): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
+export function readPermit(row: Row, spotOf: (address: string) => LatLon | undefined) {
   const address = siteAddress(row.address);
-  const spot = address && spotOf(address);
-  if (!kind || !stage || !spot) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.permit_number,
-      kind,
-      stage,
-      address,
-      district: "Norfolk",
-      homes: kind === "new_building" ? homesOf(row) : undefined,
-      filedOn: day(row.application_date),
-      permittedOn: day(row.issue_date),
-      lat: spot.lat,
-      lon: spot.lon,
-    },
-  };
+  return toFiling({
+    id: row.permit_number,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address,
+    spot: spotOf(address ?? ""),
+    district: "Norfolk",
+    homes: homesOf(row),
+    filedOn: day(row.application_date),
+    permittedOn: day(row.issue_date),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await portal.fetchAllRows<Row>(PERMITS, {
     select: COLUMNS.join(","),
     where:
-      `application_date >= '${APPLIED_SINCE}' and ((type = 'Building' and work_type = 'New') or (type = 'Demolition' and work_type = 'Demolition'))`,
+      `application_date >= '${monthsAgo(MONTHS_READ)}' and ((type = 'Building' and work_type = 'New') or (type = 'Demolition' and work_type = 'Demolition'))`,
   });
   // Half of the permits come without a spot on the map.
   const spotOf = await locateInLayer(addressLayers.norfolk, rows.flatMap((row) => siteAddress(row.address) ?? []));
-  return projectsIn(norfolk, rows.flatMap((row) => toFiling(row, spotOf) ?? []));
+  return projectsIn(norfolk, rows.flatMap((row) => readPermit(row, spotOf) ?? []));
 }

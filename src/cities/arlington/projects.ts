@@ -1,9 +1,9 @@
-import { monthsAgo, roundedPoint } from "../records";
+import { monthsAgo } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
-import { centerOf, downloadLayer, recordPage, type Shape } from "../united-kingdom/arcgis";
+import { centerOf, downloadLayer, recordPage, type Shape } from "../shared/arcgis";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { dayOfTime, isMinor, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { arlington } from ".";
 
 const PROPERTY = "https://gis2.arlingtontx.gov/agsext2/rest/services/OpenData/OD_Property/MapServer";
@@ -61,29 +61,19 @@ export function homesOf(row: Pick<Row, "SUBDESC" | "FOLDERCONDITION">) {
   return /residential|multi/i.test(row.SUBDESC ?? "") ? homesIn(row.FOLDERCONDITION ?? "") : undefined;
 }
 
-export function toFiling(row: Row, shape?: Shape): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.FOLDERNAME);
-  const spot = centerOf(shape);
-  if (!kind || !stage || !address || !spot) return null;
-  const isNew = kind === "new_building";
-  return {
-    keys: [address],
-    project: {
-      id: `${row.FOLDERYEAR}-${row.FOLDERSEQUENCE}`,
-      kind,
-      stage,
-      address,
-      district: "Arlington",
-      floors: isNew ? floorsIn(row.FOLDERCONDITION ?? "") : undefined,
-      homes: isNew ? homesOf(row) : undefined,
-      filedOn: dayOfTime(row.InDate),
-      permittedOn: dayOfTime(row.ISSUEDATE),
-      ...roundedPoint(spot.lat, spot.lon),
-    },
-  };
-}
+export const readPermit = (row: Row, shape?: Shape) =>
+  toFiling({
+    id: `${row.FOLDERYEAR}-${row.FOLDERSEQUENCE}`,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.FOLDERNAME),
+    spot: centerOf(shape),
+    district: "Arlington",
+    floors: floorsIn(row.FOLDERCONDITION ?? ""),
+    homes: homesOf(row),
+    filedOn: dayOfTime(row.InDate),
+    permittedOn: dayOfTime(row.ISSUEDATE),
+  });
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const where = "FOLDERTYPE IN ('RP','CP') AND WORKDESC IN ('New Construction','Demolition')";
@@ -91,5 +81,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     downloadLayer<Row>(ISSUED, { where, outFields: [...COLUMNS, "ISSUEDATE"], shapes: true }),
     downloadLayer<Row>(APPLICATIONS, { where, outFields: COLUMNS, shapes: true }),
   ]);
-  return projectsIn(arlington, layers.flat().flatMap(({ attributes, geometry }) => toFiling(attributes, geometry) ?? []));
+  return projectsIn(arlington, layers.flat().flatMap(({ attributes, geometry }) => readPermit(attributes, geometry) ?? []));
 }

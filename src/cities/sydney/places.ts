@@ -1,7 +1,7 @@
 import type { LatLon, Place } from "../types";
 import { formatAddress, properCase, readTypedAddress } from "../australia/addresses";
-import { type Feature, near, queryPoints, quoted } from "../australia/arcgis";
-import { distanceBetween } from "@/lib/geo";
+import { centerOf, findInLayer, near, quoted } from "../shared/arcgis";
+import { contains, distanceBetween } from "@/lib/geo";
 import { sydney } from ".";
 
 /** The state's own address list, as its SIX Maps uses it. */
@@ -25,16 +25,16 @@ const FIELDS = {
 
 type Address = Record<(typeof FIELDS)[keyof typeof FIELDS], string | null>;
 
-function toPlaces(features: Feature<Address>[]): Place[] {
-  const { south, west, north, east } = sydney.bounds;
-  return features.flatMap(({ attributes, geometry: { x: lon, y: lat } }) => {
+async function findPlaces(question: Record<string, string>): Promise<Place[]> {
+  const features = await findInLayer<Address>(ADDRESSES, Object.values(FIELDS), { resultRecordCount: "1000", ...question }, 20_000);
+  return features.flatMap(({ attributes, geometry }) => {
+    const spot = centerOf(geometry);
     const { [FIELDS.line]: line, [FIELDS.houseNumber]: houseNumber, [FIELDS.suburb]: suburb } = attributes;
     const street = [FIELDS.road, FIELDS.roadType, FIELDS.roadSuffix].map((field) => attributes[field]).filter(Boolean).join(" ");
-    const isInside =
-      lat >= south && lat <= north && lon >= west && lon <= east && !OTHER_COUNCILS.includes(attributes[FIELDS.council] ?? "");
+    const isInside = spot && contains(sydney.bounds, spot) && !OTHER_COUNCILS.includes(attributes[FIELDS.council] ?? "");
     // Flats share the address of their building: "5/12 Smith Street".
     if (!houseNumber || !street || !suburb || line?.includes("/") || !isInside) return [];
-    return [{ label: formatAddress(houseNumber, street), district: properCase(suburb), lat, lon }];
+    return [{ label: formatAddress(houseNumber, street), district: properCase(suburb), ...spot }];
   });
 }
 
@@ -44,13 +44,9 @@ const uniquePlaces = (places: Place[]) => [
   ...new Map(places.map((place) => [`${place.label}, ${place.district}`, place])).values(),
 ];
 
-const startingWith = (start: string) =>
-  queryPoints<Address>(ADDRESSES, {
-    where: `${FIELDS.line} like ${quoted(start)}`,
-    outFields: Object.values(FIELDS).join(","),
-  });
+const startingWith = (start: string) => findPlaces({ where: `${FIELDS.line} like ${quoted(start)}` });
 
-export async function fetchPlaces(query: string): Promise<Place[]> {
+export async function searchPlaces(query: string): Promise<Place[]> {
   const typed = readTypedAddress(query);
   if (!typed) return [];
   const { houseNumber, street } = typed;
@@ -62,17 +58,13 @@ export async function fetchPlaces(query: string): Promise<Place[]> {
     startingWith(isRange ? `${first} ${street}%` : `${first}-%${street}%`),
   ]);
   // The same street name comes back in many suburbs. The central ones are the busiest.
-  return uniquePlaces(answers.flatMap(({ features }) => toPlaces(features)))
+  return uniquePlaces(answers.flat())
     .sort(nearestFirst(sydney.center))
     .slice(0, SUGGESTIONS);
 }
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
-  const { features } = await queryPoints<Address>(ADDRESSES, {
-    where: "1=1",
-    outFields: Object.values(FIELDS).join(","),
-    ...near(point, CLOSE_ENOUGH),
-  });
-  const [closest] = toPlaces(features).sort(nearestFirst(point));
+export async function placeAt(point: LatLon): Promise<Place | null> {
+  const places = await findPlaces({ where: "1=1", ...near(point, CLOSE_ENOUGH) });
+  const [closest] = places.sort(nearestFirst(point));
   return closest && distanceBetween(point, closest) <= CLOSE_ENOUGH ? closest : null;
 }

@@ -3,17 +3,15 @@
  * Wikimedia Commons. `npm run photos` does every city, `npm run photos london`
  * only one. Once a month is plenty.
  */
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { close, hasDatabase } from "../src/db";
-import { loadKeys } from "../src/db/keys";
-import { createTables, savePhotos } from "../src/db/save";
-import { cities } from "../src/cities";
+import { hasDatabase } from "../src/db";
+import { savePhotos } from "../src/db/save";
+import { inBatches } from "../src/lib/in-turns";
 import { addressKey } from "../src/photos/address-key";
 import { authorName, plainText } from "../src/photos/credit";
 import type { KnownBuilding } from "../src/photos/known-buildings";
 import { isRealPhoto } from "../src/photos/real-photo";
 import { findAddresses } from "../src/cities/new-york/streets";
+import { forCities, saveData } from "./by-city";
 
 const HEADERS = { "User-Agent": "discloak-photo-list/1.0", Accept: "application/json" };
 /** Degrees. Bigger tiles time out in dense cities. */
@@ -98,19 +96,17 @@ type FileInfo = {
 };
 
 async function fileInfo(files: string[]) {
-  const found = new Map<string, FileInfo>();
-  for (let start = 0; start < files.length; start += TITLES_PER_REQUEST) {
-    const titles = files.slice(start, start + TITLES_PER_REQUEST).map((file) => `File:${file}`);
+  const pages = await inBatches(files, TITLES_PER_REQUEST, async (batch) => {
     const query = new URLSearchParams({
-      action: "query", format: "json", formatversion: "2", titles: titles.join("|"),
+      action: "query", format: "json", formatversion: "2", titles: batch.map((file) => `File:${file}`).join("|"),
       prop: "imageinfo", iiprop: "url|mime|extmetadata", iiurlwidth: "960",
       iiextmetadatafilter: "Artist|Attribution|LicenseShortName|DateTimeOriginal",
     });
     const answer = await askJson<{ query: { pages: FileInfo[] } }>(`https://commons.wikimedia.org/w/api.php?${query}`);
-    for (const page of answer.query.pages) found.set(page.title.replace(/^File:/, ""), page);
     await wait(PAUSE);
-  }
-  return found;
+    return answer.query.pages;
+  }, 1);
+  return new Map(pages.map((page) => [page.title.replace(/^File:/, ""), page]));
 }
 
 /** A photo named after another address was taken of that other building. */
@@ -137,10 +133,8 @@ function toBuilding({ lat, lon, file, keys }: Item, info: FileInfo | undefined):
   };
 }
 
-async function listPhotos(id: string, types: Set<string>) {
-  const city = cities.find((candidate) => candidate.id === id);
-  if (!city) throw new Error("unknown city");
-  const { south, west, north, east } = city.bounds;
+const types = await buildingTypes();
+await forCities(async ({ id, bounds: { south, west, north, east } }) => {
   const items = new Map<string, Item>();
   for (let lat = south; lat < north; lat += TILE) {
     for (let lon = west; lon < east; lon += TILE) {
@@ -152,19 +146,7 @@ async function listPhotos(id: string, types: Set<string>) {
   const info = await fileInfo([...new Set(candidates.map((item) => item.file))]);
   const buildings = candidates.flatMap((item) => toBuilding(item, info.get(item.file.replaceAll("_", " "))) ?? []);
   if (buildings.length === 0) throw new Error("no photos came back, keeping the saved list");
-  await writeFile(path.join(process.cwd(), "data", `${id}-photos.json`), JSON.stringify(buildings));
+  await saveData(`${id}-photos`, JSON.stringify(buildings));
   if (hasDatabase()) await savePhotos(id, buildings);
-  console.log(`${id}: ${items.size} photographed places, ${candidates.length} with an address, ${buildings.length} kept`);
-}
-
-loadKeys();
-if (hasDatabase()) await createTables();
-const chosen = process.argv.slice(2);
-const types = await buildingTypes();
-for (const id of chosen.length > 0 ? chosen : cities.map((city) => city.id)) {
-  await listPhotos(id, types).catch((error: Error) => {
-    console.error(`${id}: ${error.message}`);
-    process.exitCode = 1;
-  });
-}
-await close();
+  return `${items.size} photographed places, ${candidates.length} with an address, ${buildings.length} kept`;
+});

@@ -8,7 +8,7 @@ import type { City, LatLon, Place } from "@/cities/types";
 import { Icon } from "@/components/icon";
 import { site } from "@/site.config";
 import { type Cloak, type CloakColors, createCloak } from "./cloak";
-import type { Point } from "./guide";
+import type { Point } from "@/lib/journey";
 import { hasStories, storiesOf } from "./stories";
 import { SearchBar } from "./search-bar";
 import { StoryLabel } from "./story-label";

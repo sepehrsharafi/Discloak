@@ -67,7 +67,7 @@ const searchProperties = async (text: string) => {
 };
 
 /** Addresses, or the address of a building by its name: "Queen Victoria Market". */
-export async function fetchPlaces(query: string): Promise<Place[]> {
+export async function searchPlaces(query: string): Promise<Place[]> {
   const typed = readTypedAddress(query);
   if (!typed) {
     const name = query.trim();
@@ -84,7 +84,7 @@ export async function fetchPlaces(query: string): Promise<Place[]> {
   return uniquePlaces(properties.filter(({ label }) => sharesHouseNumbers(label, houseNumber))).slice(0, SUGGESTIONS);
 }
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const spot = `geom'POINT(${point.lon} ${point.lat})'`;
   const nearest = {
     where: `within_distance(geo_point_2d, ${spot}, ${CLOSE_ENOUGH}m)`,

@@ -1,8 +1,8 @@
+import { inBatches } from "@/lib/in-turns";
 import type { Lobbying } from "../types";
-import { groupBy, isLonePerson, isPerson, nameKey, readableName, shortList, topicsIn } from "../united-states/lobbying";
-import { fetchInBatches } from "../new-york/socrata";
+import { isLonePerson, isPerson, nameKey, readableName, shortList, topicsIn } from "../united-states/lobbying";
 import { namesSite, readWanted, roughNames } from "../united-states/named-addresses";
-import { austin, datasets, text } from "./open-data";
+import { austin, datasets, quoted } from "./open-data";
 
 const TIMEOUT = 20_000;
 const REPORTS_PER_REQUEST = 150;
@@ -39,7 +39,7 @@ export function summarize(
     const client = onlyClient.get(report.report_id);
     return { report, firm: firmOf(byId.get(report.registrant_id)) ?? OWN_NAMES, client: client && !isPerson(client) ? client : undefined };
   });
-  return [...groupBy(entries, ({ firm, client }) => `${nameKey(firm)}|${nameKey(client ?? "")}`).values()]
+  return [...Map.groupBy(entries, ({ firm, client }) => `${nameKey(firm)}|${nameKey(client ?? "")}`).values()]
     .map((group): Lobbying => {
       const [{ firm, client }] = group;
       const years = [...new Set(group.map(({ report }) => Number(report.report_year)))].sort((a, b) => a - b);
@@ -56,7 +56,7 @@ export function summarize(
         sourceUrl: austin.tablePage(
           datasets.lobbyingProperties,
           ["report_id", "mq_id", "rp_adr1", "rp_adr2", "rp_city", "rp_zip"],
-          `report_id=${text(group.map(({ report }) => report.report_id).sort().at(-1)!)}`,
+          `report_id=${quoted(group.map(({ report }) => report.report_id).sort().at(-1)!)}`,
         ),
       };
     })
@@ -66,7 +66,7 @@ export function summarize(
 export async function fetchLobbying(address: string): Promise<Lobbying[]> {
   const wanted = readWanted(address);
   if (!wanted) return [];
-  const rough = roughNames(wanted).map((name) => `upper(rp_adr1) like ${text(`%${name.replaceAll(" ", "%")}%`)}`).join(" or ");
+  const rough = roughNames(wanted).map((name) => `upper(rp_adr1) like ${quoted(`%${name.replaceAll(" ", "%")}%`)}`).join(" or ");
   const locations = await austin.fetchRows<{ rp_adr1: string }>(
     datasets.lobbyingProperties,
     { select: "distinct rp_adr1", where: rough, limit: 20_000 },
@@ -77,17 +77,17 @@ export async function fetchLobbying(address: string): Promise<Lobbying[]> {
   if (here.length === 0) return [];
   const properties = await austin.fetchRows<PropertyRow>(
     datasets.lobbyingProperties,
-    { select: "distinct report_id,mq_id", where: `rp_adr1 in (${here.map(text).join(",")})`, limit: 50_000 },
+    { select: "distinct report_id,mq_id", where: `rp_adr1 in (${here.map(quoted).join(",")})`, limit: 50_000 },
     TIMEOUT,
   );
   const ids = [...new Set(properties.map((row) => row.report_id))];
-  const inReports = (batch: string[]) => `report_id in (${batch.map(text).join(",")})`;
+  const inReports = (batch: string[]) => `report_id in (${batch.map(quoted).join(",")})`;
   const [reports, lobbyists, employers, single] = await Promise.all([
-    fetchInBatches(
+    inBatches(
       ids,
+      REPORTS_PER_REQUEST,
       (batch) =>
         austin.fetchRows<ReportRow>(datasets.lobbyingReports, { select: "report_id,registrant_id,report_year", where: inReports(batch), limit: 1000 }, TIMEOUT),
-      REPORTS_PER_REQUEST,
     ),
     austin.fetchRows<LobbyistRow>(
       datasets.lobbyists,
@@ -95,8 +95,9 @@ export async function fetchLobbying(address: string): Promise<Lobbying[]> {
       TIMEOUT,
     ),
     austin.fetchRows<LobbyistRow>(datasets.lobbyistEmployers, { select: "registrant_id,employer", where: "employer is not null", limit: 5000 }, TIMEOUT),
-    fetchInBatches(
+    inBatches(
       ids,
+      REPORTS_PER_REQUEST,
       (batch) =>
         austin.fetchRows<{ report_id: string; people: string; client?: string }>(
           datasets.lobbyingClients,
@@ -108,7 +109,6 @@ export async function fetchLobbying(address: string): Promise<Lobbying[]> {
           },
           TIMEOUT,
         ),
-      REPORTS_PER_REQUEST,
     ),
   ]);
   const employerOf = new Map(employers.map((row) => [row.registrant_id, row.employer]));
@@ -127,15 +127,15 @@ async function questionsIn(properties: PropertyRow[]) {
   const rows = [...properties].sort((a, b) => b.report_id.localeCompare(a.report_id));
   // Reports of one lobbyist are not told apart yet, so a few more are read than needed.
   const wanted = rows.slice(0, REPORTS_READ * 100);
-  const found = await fetchInBatches(
+  const found = await inBatches(
     wanted.map((row) => `${row.report_id}_${row.mq_id}`),
+    REPORTS_PER_REQUEST,
     (batch) =>
       austin.fetchRows<{ report_id: string; mq_desc?: string }>(
         datasets.lobbyingQuestions,
-        { select: "report_id,mq_desc", where: `row_id in (${batch.map(text).join(",")})`, limit: 1000 },
+        { select: "report_id,mq_desc", where: `row_id in (${batch.map(quoted).join(",")})`, limit: 1000 },
         TIMEOUT,
       ),
-    REPORTS_PER_REQUEST,
   );
-  return new Map([...groupBy(found, (row) => row.report_id)].map(([id, group]) => [id, group.map((row) => row.mq_desc ?? "")]));
+  return new Map([...Map.groupBy(found, (row) => row.report_id)].map(([id, group]) => [id, group.map((row) => row.mq_desc ?? "")]));
 }

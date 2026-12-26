@@ -45,4 +45,4 @@ async function around({ lat, lon }: LatLon, radius: number) {
 }
 
 /** Over a million applications hold many addresses that OpenStreetMap lacks. */
-export const { fetchPlaces, fetchPlaceAt } = placeFinder({ bounds, districtOf, records: { search, around } });
+export const { searchPlaces, placeAt } = placeFinder({ bounds, districtOf, records: { search, around } });

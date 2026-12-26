@@ -1,6 +1,6 @@
-import { openDataPortal } from "../canada-west/soda";
+import { openDataPortal } from "../shared/socrata";
 
-export { text } from "../canada-west/soda";
+export { quoted } from "../shared/sql";
 
 export const austin = openDataPortal("data.austintexas.gov");
 
@@ -15,5 +15,3 @@ export const datasets = {
   /** What a lobbyist wants from the city, called a municipal question. */
   lobbyingQuestions: "9uru-cmtw",
 } as const;
-
-export const ADDRESSES = "https://services.arcgis.com/0L95CJ0VTaxqcmED/arcgis/rest/services/LOCATION_address_points/FeatureServer/0";

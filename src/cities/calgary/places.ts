@@ -1,10 +1,11 @@
 import { distanceBetween } from "@/lib/geo";
-import { askAgain, firstFound, SEARCH_TIMEOUT } from "../canada-east/ask-again";
-import { searchTyped } from "../canada-east/typed-address";
+import { askAgain, firstFound, SEARCH_TIMEOUT } from "../shared/ask-again";
+import { searchTyped } from "../shared/typed-address";
 import { hasTypedStreetType, properAddress, readTypedAddress, streetTypeCode } from "../canada-west/addresses";
-import { addressAt, fetchFromLayer, locateAddress } from "../canada-west/locator";
+import { addressAt, locateAddress } from "../canada-west/locator";
+import { centerOf, findInLayer } from "../shared/arcgis";
 import type { LatLon, Place } from "../types";
-import { calgary, datasets, text } from "./open-data";
+import { calgary, datasets, quoted } from "./open-data";
 
 const CITY_MAPS = "https://gis.calgary.ca/arcgis/rest/services";
 const LOCATOR = `${CITY_MAPS}/pub_Locator_Pro/CalgaryAddressLocatorLL/GeocodeServer`;
@@ -24,15 +25,19 @@ async function fetchFromPortal(where: string, limit: number) {
 }
 
 async function fetchListed(where: string, limit: number) {
-  const rows = await fetchFromLayer<{ ADDRESS: string }>(ADDRESS_LAYER, where, "ADDRESS", limit);
-  return rows.map((row) => toPlace(row.ADDRESS, row));
+  const question = { where, resultRecordCount: String(limit) };
+  const found = await findInLayer<{ ADDRESS: string }>(ADDRESS_LAYER, ["ADDRESS"], question, SEARCH_TIMEOUT);
+  return found.flatMap(({ attributes, geometry }) => {
+    const spot = centerOf(geometry);
+    return spot ? [toPlace(attributes.ADDRESS, spot)] : [];
+  });
 }
 
 /** Suggestions need a house number, because only real addresses are offered. */
 async function findAddresses(typed: string): Promise<Place[]> {
   const { houseNumber, streets } = readTypedAddress(typed, streetTypeCode);
   if (!houseNumber || streets.length === 0) return [];
-  const where = streets.map((street) => `ADDRESS LIKE ${text(`${houseNumber} ${street}%`)}`).join(" OR ");
+  const where = streets.map((street) => `ADDRESS LIKE ${quoted(`${houseNumber} ${street}%`)}`).join(" OR ");
   const places = await firstFound(
     () => askAgain(() => fetchListed(where, 50), () => fetchFromPortal(where, 50)),
     // The locator forgives a typing mistake in the name.
@@ -44,9 +49,9 @@ async function findAddresses(typed: string): Promise<Place[]> {
   return places.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export const fetchPlaces = (query: string) => searchTyped(query, findAddresses);
+export const searchPlaces = (query: string) => searchTyped(query, findAddresses);
 
-export async function fetchPlaceAt(point: LatLon): Promise<Place | null> {
+export async function placeAt(point: LatLon): Promise<Place | null> {
   const nearest = await askAgain(
     async () => {
       const found = await addressAt(LOCATOR, point);

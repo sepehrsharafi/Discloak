@@ -1,13 +1,11 @@
-import { day, monthsAgo, roundedPoint } from "../records";
+import { day, MONTHS_READ, monthsAgo } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { isMinor, isWholeDemolition, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { newOrleans as city } from ".";
 import { datasets, newOrleans } from "./open-data";
 
-/** Older applications are mostly abandoned or long finished. */
-const FILED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 /** The table also names owners and applicants, and people in its descriptions. */
@@ -41,35 +39,26 @@ export function kindOf(row: Pick<Row, "type" | "landuse" | "description">): Proj
 
 const HOMES: Record<string, number> = { "Single Family": 1, "Two-Family": 2 };
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = siteAddress(row.address);
-  const [lat, lon] = [Number(row.location_1?.latitude), Number(row.location_1?.longitude)];
-  if (!kind || !stage || !address || !lat || !lon) return null;
-  const isNew = kind === "new_building";
+export function readPermit(row: Row) {
   const work = row.description ?? "";
-  return {
-    keys: [address],
-    project: {
-      id: row.numstring,
-      kind,
-      stage,
-      address,
-      district: "New Orleans",
-      floors: isNew ? floorsIn(work) : undefined,
-      homes: isNew ? (HOMES[row.landuse ?? ""] ?? homesIn(work)) : undefined,
-      filedOn: day(row.filingdate),
-      permittedOn: day(row.issuedate),
-      ...roundedPoint(lat, lon),
-    },
-  };
+  return toFiling({
+    id: row.numstring,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: siteAddress(row.address),
+    spot: { lat: Number(row.location_1?.latitude), lon: Number(row.location_1?.longitude) },
+    district: "New Orleans",
+    floors: floorsIn(work),
+    homes: HOMES[row.landuse ?? ""] ?? homesIn(work),
+    filedOn: day(row.filingdate),
+    permittedOn: day(row.issuedate),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await newOrleans.fetchAllRows<Row>(datasets.permits, {
     select: COLUMNS.join(","),
-    where: `filingdate >= '${FILED_SINCE}' and type in ('New Construction', 'Demolition', 'City IDC Demolition')`,
+    where: `filingdate >= '${monthsAgo(MONTHS_READ)}' and type in ('New Construction', 'Demolition', 'City IDC Demolition')`,
   });
-  return projectsIn(city, rows.flatMap((row) => toFiling(row) ?? []));
+  return projectsIn(city, rows.flatMap((row) => readPermit(row) ?? []));
 }

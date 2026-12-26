@@ -48,6 +48,19 @@ describe("buildProjects", () => {
     ]);
   });
 
+  it("counts a permit for every plan whose address it names, and only once where there is no plan", () => {
+    const next = { ...site, houseNumber: "20", lat: -33.886 };
+    const plans = [application, filing({ id: "PAN-2", decidedOn: "2025-06-01", homes: 30, sites: [next] })];
+    const shared = { ...permit, sites: [site, next] };
+    const stages = (found: ReturnType<typeof projects>) => found.map(({ id, address, stage }) => [id, address, stage]);
+    expect(stages(projects({ applications: plans, permits: [shared] }))).toEqual([
+      ["PAN-1", "12 Smith Street", "approved_to_build"],
+      ["PAN-2", "20 Smith Street", "approved_to_build"],
+    ]);
+    const waiting = plans.map((plan) => ({ ...plan, status: "Under Assessment", decidedOn: undefined }));
+    expect(stages(projects({ applications: waiting, permits: [shared] }))).toEqual([["CFT-1", "12 Smith Street", "approved_to_build"]]);
+  });
+
   it("leaves out a decided application that nothing followed", () => {
     expect(projects({ applications: [application] })).toEqual([]);
   });

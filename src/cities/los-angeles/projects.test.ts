@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaOf, basePermit, homesOf, kindOf, projectSourceUrl, siteAddress, stageOf, toFiling } from "./projects";
+import { areaOf, basePermit, homesOf, kindOf, projectSourceUrl, siteAddress, stageOf, readPermit } from "./projects";
 
 describe("stageOf", () => {
   const tooOld = "2024-12-25";
@@ -60,8 +60,8 @@ it("leaves out changes to plans, but not to a building under way", () => {
     primary_address: "631 S VERMONT AVE", lat: "34.06", lon: "-118.29",
   };
   expect(basePermit(row.permit_nbr)).toBe("22010-10000-04753");
-  expect(toFiling(row)).toBeNull();
-  expect(toFiling({ ...row, issue_date: "2026-01-01" })?.project.stage).toBe("approved_to_build");
+  expect(readPermit(row)).toBeNull();
+  expect(readPermit({ ...row, issue_date: "2026-01-01" })?.project.stage).toBe("approved_to_build");
 });
 
 it("links to one record without its description", () => {

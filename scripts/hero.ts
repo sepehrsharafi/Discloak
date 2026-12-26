@@ -8,10 +8,15 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { findCity } from "../src/cities";
+import { patiently } from "../src/cities/shared/request";
 import type { Owner, StoredProject } from "../src/cities/types";
 import { PHOTO, SITE_SPOT, TALL_SHARE, TALL_START } from "../src/features/start/hero-area";
 import type { Story } from "../src/features/start/stories";
+import { inTurns } from "../src/lib/in-turns";
+import { toMercator } from "../src/lib/mercator";
+import { HALF_WORLD, tileAddress } from "../src/lib/tiles";
 import { site } from "../src/site.config";
+import { readData } from "./by-city";
 import { outlineOf } from "./hero-lots";
 
 /** The projects to tell about, by address and district: tall new buildings that are not finished yet. */
@@ -45,8 +50,6 @@ const TOLD: Record<string, [address: string, district: string][]> = {
 const TILE = 256;
 const ZOOM = 18;
 const WORLD = 2 ** ZOOM * TILE;
-/** Half the way around the equator, which is where the coordinates of web maps end. In meters. */
-const HALF_WORLD = 20037508.342789;
 /** The government's photos of the whole country, free for everyone. For cities without photos of their own. */
 const UNITED_STATES =
   "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage" +
@@ -70,19 +73,14 @@ const storiesFile = path.join(process.cwd(), "src/features/start/stories.json");
 
 type Corner = { left: number; top: number };
 
-async function download(url: string, attempts = 3): Promise<Buffer | null> {
-  try {
+const download = (url: string): Promise<Buffer | null> =>
+  patiently(async () => {
     const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
     // Nothing there, such as open water.
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`${url} answered ${response.status}`);
     return Buffer.from(await response.arrayBuffer());
-  } catch (error) {
-    if (attempts === 1) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    return download(url, attempts - 1);
-  }
-}
+  });
 
 /** Some servers draw any piece of the map at once. */
 async function drawn(tileUrl: string, { left, top }: Corner) {
@@ -102,8 +100,7 @@ async function stitched(tileUrl: string, { left, top }: Corner) {
   const tiles = await Promise.all(
     Array.from({ length: columns * rows }, async (_, index) => {
       const [x, y] = [index % columns, Math.floor(index / columns)];
-      const url = tileUrl.replace("{z}", String(ZOOM)).replace("{x}", String(column + x)).replace("{y}", String(row + y));
-      return { input: await download(url), left: x * TILE, top: y * TILE };
+      return { input: await download(tileAddress(tileUrl, ZOOM, column + x, row + y)), left: x * TILE, top: y * TILE };
     }),
   );
   const pieces = tiles.flatMap(({ input, ...place }) => (input?.length ? [{ input, ...place }] : []));
@@ -157,8 +154,8 @@ async function ownerOf(cityId: string, lotId?: string) {
 }
 
 async function tell(cityId: string, [address, district]: [string, string], index: number): Promise<Story> {
-  const { projects }: { projects: StoredProject[] } = JSON.parse(await readFile(path.join(process.cwd(), "data", `${cityId}.json`), "utf8"));
-  const project = projects.find(
+  const stored: { projects: StoredProject[] } | null = await readData(cityId);
+  const project = stored?.projects.find(
     (candidate) =>
       candidate.address === address && candidate.district === district &&
       candidate.kind === "new_building" && candidate.stage !== "finished" && candidate.floors,
@@ -167,10 +164,10 @@ async function tell(cityId: string, [address, district]: [string, string], index
 
   const { lat, lon, lotId } = project;
   const rings = (await outlineOf(cityId, project, lotId)).map((ring) =>
-    ring.map(([x, y]) => [
-      ((x + 180) / 360) * WORLD,
-      ((1 - Math.asinh(Math.tan((y * Math.PI) / 180)) / Math.PI) / 2) * WORLD,
-    ]),
+    ring.map(([lon, lat]) => {
+      const { x, y } = toMercator({ lat, lon });
+      return [x * WORLD, y * WORLD];
+    }),
   );
   const middleOf = (axis: number) => {
     const along = rings.flat().map((corner) => corner[axis]);
@@ -195,19 +192,14 @@ const queue = Object.keys(TOLD)
   .filter((cityId) => wanted.length === 0 || wanted.includes(cityId))
   .flatMap((cityId) => TOLD[cityId].map((told, index) => ({ cityId, told, index })));
 const made: Record<string, Story[]> = {};
-await Promise.all(
-  Array.from({ length: AT_ONCE }, async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) {
-      const { cityId, told, index } = next;
-      try {
-        (made[cityId] ??= [])[index] = await tell(cityId, told, index);
-      } catch (error) {
-        // One that fails does not hold up the others.
-        console.error(`${cityId}: ${(error as Error).message}`);
-      }
-    }
-  }),
-);
+await inTurns(queue, async ({ cityId, told, index }) => {
+  try {
+    (made[cityId] ??= [])[index] = await tell(cityId, told, index);
+  } catch (error) {
+    // One that fails does not hold up the others.
+    console.error(`${cityId}: ${(error as Error).message}`);
+  }
+}, AT_ONCE);
 
 const before: Record<string, Story[]> = JSON.parse(await readFile(storiesFile, "utf8"));
 const after = Object.keys(TOLD).flatMap((cityId) => {

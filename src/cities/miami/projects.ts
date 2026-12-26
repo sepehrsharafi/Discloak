@@ -1,15 +1,14 @@
+import { MONTHS_READ, monthsAgo } from "../records";
 import { contains } from "@/lib/geo";
-import { roundedPoint } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
-import { type Filing, onePerSite } from "../united-states/sites";
-import { downloadLayer, quoted, recordPage } from "../united-kingdom/arcgis";
+import { dayOfTime } from "../united-states/permits";
+import { onePerSite, toFiling } from "../united-states/sites";
+import { downloadLayer, quoted, recordPage } from "../shared/arcgis";
 import { miami } from ".";
 import { PERMITS } from "./open-data";
 import { lotIdOf } from "./owners";
 
-/** Older permits have run out or are long finished. */
-const ISSUED_SINCE = "2022-01-01";
 /** Square feet. Below this, something for a business is a kiosk or a booth. */
 const REAL_BUILDING = 1_000;
 
@@ -62,38 +61,29 @@ export function homesOf(items: string | null) {
   return /\b(?:TWO-FAMILY|DUPLEX)\b/.test(items) ? 2 : undefined;
 }
 
-const dayOf = (time: number | null) => (time ? new Date(time).toISOString().slice(0, 10) : undefined);
-
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = addressFromLine((row.DeliveryAddress ?? "").replace(/\s*(?:#|\b(?:UNIT|APT|STE|SUITE)\b).*$/i, ""));
-  if (!kind || !stage || !address || !row.Latitude || !row.Longitude) return null;
-  const spot = roundedPoint(row.Latitude, row.Longitude);
+export function readPermit(row: Row) {
+  const spot = { lat: row.Latitude ?? 0, lon: row.Longitude ?? 0 };
   // A few permits are pinned to a place a hundred kilometers away.
   if (!contains(miami.bounds, spot)) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.PermitNumber,
-      kind,
-      stage,
-      address,
-      district: "Miami",
-      lotId: lotIdOf(row.FolioNumber),
-      homes: kind === "new_building" ? homesOf(row.WorkItems) : undefined,
-      filedOn: dayOf(row.PlanCreatedDate),
-      permittedOn: dayOf(row.IssuedDate),
-      ...spot,
-    },
-  };
+  return toFiling({
+    id: row.PermitNumber,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: addressFromLine((row.DeliveryAddress ?? "").replace(/\s*(?:#|\b(?:UNIT|APT|STE|SUITE)\b).*$/i, "")),
+    spot,
+    district: "Miami",
+    lotId: lotIdOf(row.FolioNumber),
+    homes: homesOf(row.WorkItems),
+    filedOn: dayOfTime(row.PlanCreatedDate),
+    permittedOn: dayOfTime(row.IssuedDate),
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
   const rows = await downloadLayer<Row>(PERMITS, {
     // "B001" is the permit for the building itself. The others are for its pipes and wires.
-    where: `ScopeofWork IN ('NEW CONSTRUCTION','DEMOLITION') AND PermitNumber LIKE '%B001' AND IssuedDate>=DATE '${ISSUED_SINCE}'`,
+    where: `ScopeofWork IN ('NEW CONSTRUCTION','DEMOLITION') AND PermitNumber LIKE '%B001' AND IssuedDate>=DATE '${monthsAgo(MONTHS_READ)}'`,
     outFields: COLUMNS,
   });
-  return onePerSite(rows.flatMap(({ attributes }) => toFiling(attributes) ?? []));
+  return onePerSite(rows.flatMap(({ attributes }) => readPermit(attributes) ?? []));
 }

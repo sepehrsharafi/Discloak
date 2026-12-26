@@ -1,6 +1,6 @@
 import { defaultCity, findCity } from "@/cities";
 import type { City, Place, ProjectKind } from "@/cities/types";
-import { readArea } from "@/lib/area";
+import { readArea } from "./area";
 
 export const distances = [100, 200, 400] as const;
 export type Distance = (typeof distances)[number];

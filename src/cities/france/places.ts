@@ -3,7 +3,7 @@ import { distanceBetween } from "@/lib/geo";
 import { isWanted, readAddressQuery } from "./address-query";
 import { districtName, isLotId, type Commune } from "./communes";
 import { DOORSTEP, parcelAt, type Parcel } from "./parcels";
-import type { Geometry } from "./shapes";
+import type { Geometry } from "../shared/shapes";
 import { addressLine, isNamedStreet, parseHouseNumber } from "./streets";
 
 /** The national address base and the land registry, both answered by the mapping agency IGN. */
@@ -69,7 +69,7 @@ const withLot = (commune: Commune, spot: Spot, parcels: Parcel[]): Place => {
 };
 
 /** Address suggestions while someone types. */
-export async function fetchPlaces(commune: Commune, query: string): Promise<Place[]> {
+export async function searchPlaces(commune: Commune, query: string): Promise<Place[]> {
   const wanted = readAddressQuery(commune, query);
   // The geocoder refuses anything shorter, or starting with a sign.
   if (!wanted || !/^[a-z\d].{2}/.test(wanted.text)) return [];
@@ -99,7 +99,7 @@ export function placeOnParcel(places: Place[], clicked: string | undefined): Pla
   return own ?? (clicked ? { ...places[0], lotId: undefined } : places[0]);
 }
 
-export async function fetchPlaceAt(commune: Commune, point: LatLon): Promise<Place | null> {
+export async function placeAt(commune: Commune, point: LatLon): Promise<Place | null> {
   const nearby = await askGeocoder(commune, "reverse", { lat: String(point.lat), lon: String(point.lon), limit: String(ANSWERS) });
   const spots = nearby.filter((spot) => distanceBetween(point, spot) <= CLOSE_ENOUGH);
   if (spots.length === 0) return null;

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindOf, projectSourceUrl, spotIn, stageOf, toFiling } from "./projects";
+import { kindOf, projectSourceUrl, spotIn, stageOf, readPermit } from "./projects";
 
 const row = {
   "PERMIT TYPE": "Res New Building Permit", "PERMIT #": "RES-RBP-PMT26-36603465", "PROJECT NAME": "Building No: ; Unit No: n/a", "WORK TYPE": "New",
@@ -7,13 +7,13 @@ const row = {
 };
 
 it("reads a permit", () => {
-  expect(toFiling(row, () => undefined)?.project).toMatchObject({ address: "107 Field Crest", lat: 29.487011, filedOn: "2026-11-17", permittedOn: "2026-12-11" });
+  expect(readPermit(row, () => undefined)?.project).toMatchObject({ address: "107 Field Crest", lat: 29.487011, filedOn: "2026-11-17", permittedOn: "2026-12-11" });
 });
 
 it("looks up the spot when it is given in feet", () => {
   const inFeet = { X_COORD: "2076498.5", Y_COORD: "13708187.9" };
   expect(spotIn(inFeet)).toBeUndefined();
-  expect(toFiling({ ...row, ...inFeet }, () => ({ lat: 29.4, lon: -98.6 }))?.project.lat).toBe(29.4);
+  expect(readPermit({ ...row, ...inFeet }, () => ({ lat: 29.4, lon: -98.6 }))?.project.lat).toBe(29.4);
 });
 
 it("tells applications for buildings from those for fences and refits", () => {

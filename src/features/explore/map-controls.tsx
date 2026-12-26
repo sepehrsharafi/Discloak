@@ -21,71 +21,62 @@ type Props = {
   padding: Padding;
   satellite: boolean;
   onSatellite: (on: boolean) => void;
-  /** Whether the time slider is open. */
+  /** Whether the time slider is open, and where it stands. */
   slider: boolean;
   position: MotionValue<number>;
-  onOpenSlider: () => void;
-  onCloseSlider: () => void;
-  onYear: (year: number) => void;
+  onSlider: (open: boolean) => void;
+  /** Called with the year it comes to rest on. */
+  onYear?: (year: number) => void;
   onDraw?: () => void;
 };
 
-/** The buttons that float over the map. Going back in time takes a city that shares its old photos. */
-export function MapControls(props: Props) {
-  return useWideScreen() ? <Row {...props} /> : <Corner {...props} />;
-}
+const round = "pointer-events-auto grid size-11 place-items-center rounded-full transition-colors";
 
-function Row({
-  city, place, home, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
-}: Props) {
+/** The buttons that float over the map. Going back in time takes a city that shares its old photos. */
+export function MapControls({ city, place, home, padding, satellite, onSatellite, slider, position, onSlider, onYear, onDraw }: Props) {
+  const wide = useWideScreen();
   const years = city.photoYears;
   const newest = aerialOf(city).at(-1);
-  return (
-    <div className="pointer-events-none fixed right-4 bottom-8 left-100 z-10 flex flex-col items-start gap-3 lg:left-120">
-      <AnimatePresence>{slider && <BigYear years={years} position={position} />}</AnimatePresence>
-      <div className="flex w-full flex-wrap items-center gap-3 motion-safe:animate-rise">
-        {years.length > 1 && (
-          <TimeDial
-            years={years}
-            place={place}
-            position={position}
-            open={slider}
-            onOpen={onOpenSlider}
-            onClose={onCloseSlider}
-            onSettle={onYear}
-          />
-        )}
-        {newest && !slider && (
-          <SatelliteButton photo={newest} place={place} on={satellite} onChange={onSatellite} />
-        )}
-        {!slider && onDraw && (
-          <button
-            type="button"
-            onClick={onDraw}
-            className="glass pointer-events-auto flex h-14 items-center gap-3 rounded-full pr-6 pl-2 font-semibold"
-          >
-            <span className="grid size-10 place-items-center rounded-full bg-surface">
-              <Icon name="draw" />
-            </span>
-            Draw an area
-          </button>
-        )}
-        {!slider && home && <Recenter home={home.bounds} label={home.label} padding={padding} />}
-      </div>
-    </div>
+  const recenter = home && <Recenter home={home.bounds} label={home.label} padding={padding} />;
+  const open = () => {
+    position.jump(0);
+    onSlider(true);
+  };
+  const dial = (
+    <TimeDial years={years} place={place} position={position} open={slider} onOpen={open} onClose={() => onSlider(false)} onSettle={onYear} />
   );
-}
 
-/** On a phone the map needs the room, so small round buttons stay out of the way in a corner. */
-function Corner({
-  city, place, home, padding, satellite, onSatellite, slider, position, onOpenSlider, onCloseSlider, onYear, onDraw,
-}: Props) {
-  const years = city.photoYears;
+  if (wide) {
+    return (
+      <div className="pointer-events-none fixed right-4 bottom-8 left-100 z-10 flex flex-col items-start gap-3 lg:left-120">
+        <AnimatePresence>{slider && <BigYear years={years} position={position} />}</AnimatePresence>
+        <div className="flex w-full flex-wrap items-center gap-3 motion-safe:animate-rise">
+          {years.length > 1 && dial}
+          {newest && !slider && <SatelliteButton photo={newest} place={place} on={satellite} onChange={onSatellite} />}
+          {!slider && onDraw && (
+            <button
+              type="button"
+              onClick={onDraw}
+              className="glass pointer-events-auto flex h-14 items-center gap-3 rounded-full pr-6 pl-2 font-semibold"
+            >
+              <span className="grid size-10 place-items-center rounded-full bg-surface">
+                <Icon name="draw" />
+              </span>
+              Draw an area
+            </button>
+          )}
+          {!slider && recenter}
+        </div>
+      </div>
+    );
+  }
+
+  // On a phone the map needs the room, so small round buttons stay out of the way in a corner.
   return (
     <>
       {!slider && (
         <div className="pointer-events-none fixed top-[calc(4.5rem+env(safe-area-inset-top))] right-3 z-10 flex flex-col items-center gap-2.5 motion-safe:animate-rise">
-          {aerialOf(city).length > 0 && (
+          {newest && (
             <button
               type="button"
               aria-label="Satellite"
@@ -97,7 +88,7 @@ function Corner({
             </button>
           )}
           {years.length > 1 && (
-            <button type="button" aria-label="Then and now" onClick={onOpenSlider} className={clsx(round, "glass")}>
+            <button type="button" aria-label="Then and now" onClick={open} className={clsx(round, "glass")}>
               <Icon name="history" />
             </button>
           )}
@@ -106,7 +97,7 @@ function Corner({
               <Icon name="draw" />
             </button>
           )}
-          {home && <Recenter home={home.bounds} label={home.label} padding={padding} />}
+          {recenter}
         </div>
       )}
       <AnimatePresence>
@@ -119,15 +110,10 @@ function Corner({
             className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 space-y-2"
           >
             <BigYear years={years} position={position} />
-            <TimeDial
-              years={years} place={place} position={position} open
-              onOpen={onOpenSlider} onClose={onCloseSlider} onSettle={onYear}
-            />
+            {dial}
           </motion.div>
         )}
       </AnimatePresence>
     </>
   );
 }
-
-const round = "pointer-events-auto grid size-11 place-items-center rounded-full transition-colors";

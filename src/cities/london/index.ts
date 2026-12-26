@@ -7,6 +7,7 @@ export const london: City = {
   name: "London",
   country: "United Kingdom",
   timeZone: "Europe/London",
+  osmBorder: "Greater London",
   center: { lat: 51.5074, lon: -0.1278 },
   bounds,
   planningOnly: true,

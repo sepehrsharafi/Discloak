@@ -1,3 +1,4 @@
+import { lotIdOf } from "../washington/open-data";
 import type { AddressLayer } from "./address-layer";
 
 /** Where each of these cities has its addresses. States and counties cover more than one city. */
@@ -21,6 +22,32 @@ const OHIO = {
 } as const;
 
 export const addressLayers = {
+  austin: {
+    city: "Austin",
+    layer: online("services", "0L95CJ0VTaxqcmED", "LOCATION_address_points"),
+    number: { column: "ADDRESS" },
+    name: "STREET_NAME",
+    street: ["PREFIX_DIRECTION", "STREET_NAME", "STREET_TYPE", "SUFFIX_DIRECTION"],
+  },
+  miami: {
+    city: "Miami",
+    layer: online("services", "8Pc9XBTAsYuxx9Ny", "GeoAddress_gdb"),
+    number: { column: "HSE_NUM" },
+    name: "ST_NAME",
+    street: ["SNAME"],
+    within: "MUNIC_NAME='MIAMI'",
+    lotId: "FOLIO",
+  },
+  washington: {
+    city: "Washington",
+    layer: "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Location_WebMercator/MapServer/0",
+    number: { column: "ADDRESS_NUMBER" },
+    name: "STREET_NAME",
+    street: ["STREET_NAME", "STREET_TYPE", "QUADRANT"],
+    within: "STATUS='ACTIVE'",
+    lotId: "SSL",
+    readLotId: lotIdOf,
+  },
   dallas: {
     city: "Dallas",
     layer: online("services2", "rwnOSbfKSwyTBcwN", "AddressPoints"),

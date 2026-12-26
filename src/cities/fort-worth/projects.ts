@@ -1,17 +1,15 @@
-import { monthsAgo, positive, roundedPoint } from "../records";
+import { MONTHS_READ, monthsAgo, positive, roundedPoint } from "../records";
 import type { LatLon, Stage, StoredProject } from "../types";
-import { downloadLayer, quoted, recordPage } from "../united-kingdom/arcgis";
+import { downloadLayer, quoted, recordPage } from "../shared/arcgis";
 import { locateInLayer } from "../united-states/address-layer";
 import { addressLayers } from "../united-states/address-layers";
 import { floorsIn, homesIn } from "../united-states/descriptions";
 import { dayOfTime, isMinor, isProbablyDone, pastDay, projectsIn, siteAddress } from "../united-states/permits";
-import type { Filing } from "../united-states/sites";
+import { toFiling } from "../united-states/sites";
 import { fortWorth } from ".";
 
 const PERMITS =
   "https://services5.arcgis.com/3ddLCBXe1bRt7mzj/arcgis/rest/services/CFW_Open_Data_Development_Permits_View/FeatureServer/0";
-/** Older permits have run out or are long finished. */
-const FILED_SINCE = "2022-01-01";
 const MONTHS_PROPOSED_SHOWN = 36;
 
 /** The table also names owners and builders. They are never asked for. */
@@ -70,28 +68,22 @@ export function spotIn({ Location_1 }: Pick<Row, "Location_1">): LatLon | undefi
   return lat ? roundedPoint(Number(lat), Number(lon)) : undefined;
 }
 
-export function toFiling(row: Row, spotOf: (address: string) => LatLon | undefined): Filing | null {
+export function readPermit(row: Row, spotOf: (address: string) => LatLon | undefined) {
   const stage = stageOf(row);
   const address = addressOf(row);
-  const spot = address && (spotIn(row) ?? spotOf(address));
-  if (!stage || !spot || !isBuilding(row)) return null;
-  return {
-    keys: [address],
-    project: {
-      id: row.Permit_No,
-      kind: "new_building",
-      stage,
-      address,
-      district: "Fort Worth",
-      floors: floorsIn(row.B1_WORK_DESC ?? ""),
-      homes: homesOf(row),
-      filedOn: dayOfTime(row.File_Date),
-      // The records only have the day of the latest status.
-      permittedOn: stage === "approved_to_build" ? pastDay(dayOfTime(row.Status_Date)) : undefined,
-      lat: spot.lat,
-      lon: spot.lon,
-    },
-  };
+  return toFiling({
+    id: row.Permit_No,
+    kind: isBuilding(row) ? "new_building" : null,
+    stage,
+    address,
+    spot: spotIn(row) ?? spotOf(address ?? ""),
+    district: "Fort Worth",
+    floors: floorsIn(row.B1_WORK_DESC ?? ""),
+    homes: homesOf(row),
+    filedOn: dayOfTime(row.File_Date),
+    // The records only have the day of the latest status.
+    permittedOn: stage === "approved_to_build" ? pastDay(dayOfTime(row.Status_Date)) : undefined,
+  });
 }
 
 /** Until a street has a name, permits are filed under "FOR REVIEW ONLY WAY". */
@@ -109,7 +101,7 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     await downloadLayer<Row>(PERMITS, {
       where:
         `Permit_Type IN ('Residential Building Permit','Commercial Building Permit') AND Permit_SubType='New' AND ` +
-        `File_Date>=DATE '${FILED_SINCE}' AND Current_Status NOT IN ('Finaled','Expired','Void','Withdrawn')`,
+        `File_Date>=DATE '${monthsAgo(MONTHS_READ)}' AND Current_Status NOT IN ('Finaled','Expired','Void','Withdrawn')`,
       outFields: COLUMNS,
     })
   )
@@ -117,5 +109,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
     .filter(isStillToCome);
   const withoutSpot = rows.filter((row) => !spotIn(row)).flatMap((row) => addressOf(row) ?? []);
   const spotOf = await locateInLayer(addressLayers["fort-worth"], withoutSpot);
-  return projectsIn(fortWorth, rows.flatMap((row) => toFiling(row, spotOf) ?? []));
+  return projectsIn(fortWorth, rows.flatMap((row) => readPermit(row, spotOf) ?? []));
 }

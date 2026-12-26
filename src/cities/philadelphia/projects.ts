@@ -1,9 +1,9 @@
-import { day, monthsAgo, positive, roundedPoint } from "../records";
+import { day, monthsAgo, positive } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { addressFromLine } from "../united-states/addresses";
 import { floorsIn, homesIn } from "../united-states/descriptions";
-import { type Filing, onePerSite } from "../united-states/sites";
-import { fetchSql, queryUrl, text } from "./open-data";
+import { onePerSite, toFiling } from "../united-states/sites";
+import { fetchSql, queryUrl, quoted } from "./open-data";
 import { lotIdOf } from "./owners";
 
 /** Many permits are never closed. Even large buildings are there after four years. */
@@ -32,7 +32,7 @@ export type Row = {
 };
 
 export const projectSourceUrl = ({ id }: Pick<StoredProject, "id">) =>
-  queryUrl(`SELECT ${LINKED_COLUMNS} FROM permits WHERE permitnumber=${text(id)}`);
+  queryUrl(`SELECT ${LINKED_COLUMNS} FROM permits WHERE permitnumber=${quoted(id)}`);
 
 const isZoning = ({ permittype }: Pick<Row, "permittype">) => permittype === "Zoning";
 
@@ -64,30 +64,22 @@ export function homesOf({ units, scope, permittype }: Pick<Row, "units" | "scope
   return described;
 }
 
-export function toFiling(row: Row): Filing | null {
-  const kind = kindOf(row);
-  const stage = stageOf(row);
-  const address = addressFromLine(row.address ?? "");
-  if (!kind || !stage || !address || !row.lat || !row.lon) return null;
-  const isNew = kind === "new_building";
+export function readPermit(row: Row) {
   const issued = day(row.issued);
-  return {
-    keys: [address],
-    project: {
-      id: row.permitnumber,
-      kind,
-      stage,
-      address,
-      district: "Philadelphia",
-      lotId: lotIdOf(row.lot),
-      floors: isNew ? (positive(row.stories) ?? floorsIn(row.scope ?? "")) : undefined,
-      homes: isNew ? homesOf(row) : undefined,
-      // The records only know when a permit was issued. For zoning that is the first anyone heard of the plans.
-      filedOn: isZoning(row) ? issued : undefined,
-      permittedOn: isZoning(row) ? undefined : issued,
-      ...roundedPoint(row.lat, row.lon),
-    },
-  };
+  return toFiling({
+    id: row.permitnumber,
+    kind: kindOf(row),
+    stage: stageOf(row),
+    address: addressFromLine(row.address ?? ""),
+    spot: row,
+    district: "Philadelphia",
+    lotId: lotIdOf(row.lot),
+    floors: positive(row.stories) ?? floorsIn(row.scope ?? ""),
+    homes: homesOf(row),
+    // The records only know when a permit was issued. For zoning that is the first anyone heard of the plans.
+    filedOn: isZoning(row) ? issued : undefined,
+    permittedOn: isZoning(row) ? undefined : issued,
+  });
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {
@@ -99,5 +91,5 @@ export async function downloadProjects(): Promise<StoredProject[]> {
       `(permittype = 'Demolition' AND typeofwork IN ('Minor Demolition','Major Demolition','City Demolition')) OR ` +
       `(permittype = 'Zoning' AND typeofwork IN ('New construction, addition, GFA change','Combined Lot Line Relocation and New Development')))`,
   );
-  return onePerSite(rows.flatMap((row) => toFiling(row) ?? []));
+  return onePerSite(rows.flatMap((row) => readPermit(row) ?? []));
 }

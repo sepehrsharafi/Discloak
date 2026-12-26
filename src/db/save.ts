@@ -10,6 +10,8 @@ import { schema } from "./schema";
 
 /** Rows per request. */
 const AT_ONCE = 2_000;
+/** A city never loses more than a fifth of its projects between two syncs. When it seems so, its records are not all there. */
+const LEAST_LEFT = 0.8;
 
 type Write = (sql: string, values?: unknown[]) => Promise<unknown>;
 
@@ -21,6 +23,14 @@ export const createTables = async () => {
 async function insertAll(write: Write, sql: string, city: string, rows: object[]) {
   for (let start = 0; start < rows.length; start += AT_ONCE) {
     await write(sql, [city, JSON.stringify(rows.slice(start, start + AT_ONCE))]);
+  }
+}
+
+/** Throws when a download has far fewer projects than the last one. The missing ones would lose their pages. */
+export async function checkComplete(city: string, projects: StoredProject[]) {
+  const [{ count }] = await query<{ count: number }>("select count(*)::int as count from projects where city = $1", [city]);
+  if (projects.length < count * LEAST_LEFT) {
+    throw new Error(`only ${projects.length} projects came back instead of about ${count}, keeping the old ones. If that is right: npm run sync ${city} -- --fewer`);
   }
 }
 

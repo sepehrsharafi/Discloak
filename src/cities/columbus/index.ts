@@ -7,6 +7,7 @@ export const columbus: City = {
   id: "columbus",
   name: "Columbus",
   country: "United States",
+  state: "OH",
   timeZone: "America/New_York",
   center: { lat: 39.9612, lon: -82.9988 },
   bounds: { south: 39.8, west: -83.21, north: 40.16, east: -82.77 },

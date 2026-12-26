@@ -1,6 +1,7 @@
 import type { ProjectKind, Stage } from "../types";
 import type { Commune } from "./communes";
-import { download, downloadJson, parseTable } from "./download";
+import { parseCsv } from "../shared/csv";
+import { download, downloadJson } from "./download";
 
 const API = "https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1/datafiles";
 
@@ -109,7 +110,7 @@ async function downloadList(list: List, commune: Commune, filedSince: number) {
     COMM: `eq:${commune.code}`,
     AN_DEPOT: `gte:${filedSince}`,
   });
-  return parseTable(await (await download(`${API}/${LISTS[list]}/csv?${query}`)).text());
+  return parseCsv(await (await download(`${API}/${LISTS[list]}/csv?${query}`)).text(), ";");
 }
 
 /** Seven homes on one floor is a floor count nobody filled in properly. */

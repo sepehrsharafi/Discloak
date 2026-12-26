@@ -1,3 +1,5 @@
+import { contains } from "@/lib/geo";
+import { monthsAgo, roundedPoint } from "../records";
 import type { ProjectKind, Stage, StoredProject } from "../types";
 import { formatAddress, properCase } from "../australia/addresses";
 import { sydney } from ".";
@@ -19,11 +21,7 @@ const STILL_DECIDING = { application: 24, complying: 6 };
 /** A demolition takes days, so a year after the permit it is done. */
 const STILL_STANDING = 12;
 
-function monthsBefore(today: string, months: number) {
-  const date = new Date(today);
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date.toISOString().slice(0, 10);
-}
+const monthsBefore = (today: string, months: number) => monthsAgo(months, new Date(today));
 
 const isUndecided = (status: string) =>
   /^(under assessment|additional information requested|on exhibition|pending court appeal)$/i.test(status);
@@ -61,15 +59,22 @@ const keysOf = ({ houseNumber, street, suburb, lat, lon }: Site) => [
   `${lat.toFixed(5)},${lon.toFixed(5)}`,
 ];
 
+/** Certificates, which come after the plans. */
+const isLaterStep = (source: keyof Filings) => source === "permits" || source === "completions";
+
+/**
+ * A certificate can name the addresses of several plans, and then counts for all
+ * of them. The plans stay apart, because each of them is a building of its own.
+ */
 function groupByAddress(filings: Filings): Address[] {
   const known = new Map<string, Address>();
   for (const source of ["applications", "complying", "permits", "completions"] as const) {
     for (const filing of filings[source]) {
       const keys = filing.sites.flatMap(keysOf);
-      const match = keys.find((key) => known.has(key));
-      const address = (match && known.get(match)) || { applications: [], complying: [], permits: [], completions: [] };
-      address[source].push(filing);
-      for (const key of keys) if (!known.has(key)) known.set(key, address);
+      const matches = [...new Set(keys.flatMap((key) => known.get(key) ?? []))];
+      const [first = { applications: [], complying: [], permits: [], completions: [] }] = matches;
+      for (const address of isLaterStep(source) && matches.length > 0 ? matches : [first]) address[source].push(filing);
+      for (const key of keys) if (!known.has(key)) known.set(key, first);
     }
   }
   return [...new Set(known.values())];
@@ -132,8 +137,7 @@ function toProject(lead: Building, stage: Stage, others: Building[] = []) {
     area: [properCase(suburb)],
     floors: firstKnown(floorsOf),
     homes: firstKnown(homesOf),
-    lat: Number(lat.toFixed(6)),
-    lon: Number(lon.toFixed(6)),
+    ...roundedPoint(lat, lon),
   };
 }
 
@@ -223,21 +227,18 @@ function demolition(address: Address, building: StoredProject | null, today: str
   };
 }
 
-function isInside({ lat, lon }: StoredProject) {
-  const { south, west, north, east } = sydney.bounds;
-  return lat >= south && lat <= north && lon >= west && lon <= east;
-}
-
 export function buildProjects(filings: Filings, today: string): StoredProject[] {
   const sites = Object.values(filings).flatMap((list: Filing[]) => list.flatMap((filing) => filing.sites));
   const suburbs = new Set(sites.filter(({ byHand }) => !byHand).map(({ suburb }) => properCase(suburb)));
-  return groupByAddress(filings)
+  const projects = groupByAddress(filings)
     .flatMap((address) => {
       const building = permittedBuilding(address, today) ?? plannedBuilding(address, today);
       return [building, demolition(address, building, today)];
     })
     .filter((project) => project !== null)
-    .filter((project) => isInside(project) && suburbs.has(project.district));
+    .filter((project) => contains(sydney.bounds, project) && suburbs.has(project.district));
+  // One certificate can be all there is for several addresses.
+  return [...Map.groupBy(projects, ({ kind, id }) => `${kind} ${id}`).values()].map(([project]) => project);
 }
 
 export async function downloadProjects(): Promise<StoredProject[]> {

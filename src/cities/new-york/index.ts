@@ -12,6 +12,7 @@ export const newYork: City = {
   id: "new-york",
   name: "New York",
   country: "United States",
+  state: "NY",
   timeZone: "America/New_York",
   famousDistricts: true,
   center: { lat: 40.7033, lon: -73.9881 },

@@ -1,8 +1,8 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef } from "react";
-import { BackButton } from "@/components/back-button";
-import { Icon } from "@/components/icon";
+import { BackButton } from "./back-button";
+import { Icon } from "./icon";
 import { useWideScreen } from "@/lib/use-media";
 
 type Props = {

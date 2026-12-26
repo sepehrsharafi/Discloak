@@ -1,11 +1,14 @@
+import { inTurns } from "@/lib/in-turns";
+import { monthsAgo, roundedPoint } from "../records";
 import type { LatLon, ProjectKind, StoredProject } from "../types";
-import { nameAt } from "../canada-east/boundaries";
-import { fetchSql, portals, text } from "../canada-east/ckan";
+import { fetchSql, portals, quoted } from "../shared/ckan";
+import { patiently } from "../shared/request";
+import { nameAt } from "../shared/shapes";
 import { slugify } from "@/lib/text";
 import { tidyAddress } from "./addresses";
 import { addsHomes, isNewBuildingInstead, isSmallStructure, readFloors } from "./descriptions";
 import { districtName, fetchNeighbourhoods } from "./districts";
-import { fetchPlaces } from "./places";
+import { searchPlaces } from "./places";
 
 const PERMITS = "5232a72d-235a-48eb-ae20-bb9d501300ad";
 
@@ -49,12 +52,6 @@ export function kindOf(row: PermitRow): ProjectKind | null {
   if (row.code_type_base_demande === "CO" && NEW_BUILDING.test(type)) return isSmallStructure(about) ? null : "new_building";
   if (homesOf(row) < MANY_HOMES || !EXTENSION.test(type) || !addsHomes(about)) return null;
   return isNewBuildingInstead(about) ? "new_building" : "conversion";
-}
-
-function monthsAgo(months: number) {
-  const date = new Date();
-  date.setUTCMonth(date.getUTCMonth() - months);
-  return date.toISOString().slice(0, 10);
 }
 
 export const isStillShown = ({ kind, homes = 0, permittedOn = "" }: Pick<StoredProject, "kind" | "homes" | "permittedOn">) =>
@@ -106,33 +103,25 @@ export function mergeRenewals(drafts: Draft[]) {
   return [...byPlace.values()];
 }
 
-const AT_ONCE = 6;
-
 /** Some permits lack coordinates. Most of their addresses are in the city's address list. */
 async function locate(drafts: Draft[]) {
   const lost = drafts.filter(({ lat, lon }) => !lat || !lon);
-  for (let i = 0; i < lost.length; i += AT_ONCE) {
-    await Promise.all(
-      lost.slice(i, i + AT_ONCE).map(async (draft) => {
-        const same = (await fetchPlaces(draft.address)).find(
-          ({ label, district }) => district === draft.district && slugify(label) === slugify(draft.address),
-        );
-        draft.lat = same?.lat;
-        draft.lon = same?.lon;
-      }),
+  await inTurns(lost, async (draft) => {
+    const same = (await patiently(() => searchPlaces(draft.address))).find(
+      ({ label, district }) => district === draft.district && slugify(label) === slugify(draft.address),
     );
-  }
+    draft.lat = same?.lat;
+    draft.lon = same?.lon;
+  });
 }
-
-/** Six digits are about 10 cm. */
-const rounded = (degrees: number) => Number(degrees.toFixed(6));
 
 /** Every new building, demolition and major conversion with a recent permit. */
 export async function downloadProjects(): Promise<StoredProject[]> {
   const [rows, neighbourhoods] = await Promise.all([
     fetchSql<PermitRow>(
+      "montreal",
       `SELECT ${FIELDS.map((field) => `"${field}"`).join(",")} FROM "${PERMITS}" ` +
-        `WHERE date_emission >= ${text(monthsAgo(MONTHS_SHOWN_WHEN_LARGE))} ` +
+        `WHERE date_emission >= ${quoted(monthsAgo(MONTHS_SHOWN_WHEN_LARGE))} ` +
         `AND (code_type_base_demande IN ('CO','DE') ` +
         // At least three homes, as text.
         `OR code_type_base_demande = 'TR' AND nb_logements ~ '^([3-9]|[1-9][0-9]+)$')`,
@@ -144,6 +133,6 @@ export async function downloadProjects(): Promise<StoredProject[]> {
   return drafts.flatMap(({ lat, lon, ...draft }) => {
     if (!lat || !lon) return [];
     const area = nameAt(neighbourhoods, { lat, lon });
-    return [{ ...draft, lat: rounded(lat), lon: rounded(lon), area: area?.split("/") }];
+    return [{ ...draft, ...roundedPoint(lat, lon), area: area?.split("/") }];
   });
 }

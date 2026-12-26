@@ -1,4 +1,4 @@
-import { askAgain, SEARCH_TIMEOUT } from "../canada-east/ask-again";
+import { askAgain, SEARCH_TIMEOUT } from "../shared/ask-again";
 import type { LatLon } from "../types";
 
 /** Calgary and Edmonton run ArcGIS servers with their addresses, which answer quicker than their data portals. */
@@ -69,12 +69,4 @@ export async function addressAt(locator: string, { lat, lon }: LatLon): Promise<
   if (answer.address && answer.location) return toFound(answer.address.Match_addr, answer.location);
   if (answer.error?.details?.some((detail) => detail.startsWith("Unable to find address"))) return null;
   throw failed(answer);
-}
-
-/** The entries of a layer of addresses that match. */
-export async function fetchFromLayer<Attributes>(layer: string, where: string, fields: string, limit: number) {
-  type Answer = Problem & { features?: { attributes: Attributes; geometry: Point }[] };
-  const answer = await ask<Answer>(`${layer}/query`, { where, outFields: fields, resultRecordCount: String(limit) });
-  if (!answer.features) throw failed(answer);
-  return answer.features.map(({ attributes, geometry }) => ({ ...attributes, lat: geometry.y, lon: geometry.x }));
 }
