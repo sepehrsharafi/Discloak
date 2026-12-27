@@ -1,6 +1,7 @@
 import { distanceBetween } from "@/lib/geo";
 import { inTurns } from "@/lib/in-turns";
 import { askAgain } from "../shared/ask-again";
+import { patiently } from "../shared/request";
 import type { StoredProject } from "../types";
 import { type AddressLayer, listAround } from "./address-layer";
 import { fitsTyped, isType, properAddress } from "./addresses";
@@ -28,5 +29,6 @@ export const withWholeStreets = (source: AddressLayer, projects: StoredProject[]
   inTurns(projects, async (project) => {
     if (hasType(project.address)) return project;
     const ask = () => listAround(source, project, SAME_STREET);
-    return withWholeStreet(project, await askAgain(ask, ask, PATIENCE));
+    // Hundreds of questions in a row, so one that fails must not cost the whole city.
+    return withWholeStreet(project, await patiently(() => askAgain(ask, ask, PATIENCE)));
   });

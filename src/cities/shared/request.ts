@@ -17,7 +17,8 @@ export async function request(url: string, { timeout, ...init }: Omit<RequestIni
         headers: { "User-Agent": "city-data-sync/1.0", ...init.headers },
         signal: AbortSignal.timeout(timeout),
       });
-      if (response.ok) return response;
+      // Read to the end in here, because a long download can also break off halfway.
+      if (response.ok) return new Response(await response.arrayBuffer(), response);
       const isTemporary = response.status >= 500 || TOO_MANY.includes(response.status);
       if (!isTemporary || attempt === TRIES) throw new Error(`${new URL(url).host} answered ${response.status}`);
     } catch (error) {
