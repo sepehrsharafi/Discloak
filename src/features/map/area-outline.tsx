@@ -11,21 +11,21 @@ const AREA = "area";
 
 type Props = {
   corners: LatLon[];
-  /** What the map shows while the area is open, and what it goes back to afterwards. */
+  /** What the map shows while the area is open, and what it goes back to afterwards. Without that, it stays where it is. */
   home: Bounds;
-  before: Bounds;
+  before?: Bounds;
   padding: Padding;
   look: Look;
 };
 
-/** The area someone drew, in place of the circle around the address. */
+/** The area someone drew, in place of the circle around the address, if there is one. */
 export function AreaOutline({ corners, home, before, padding, look }: Props) {
   const map = useMap();
 
   const goTo = useEffectEvent((bounds: Bounds) => {
     map?.easeTo({ ...cameraFor(map, bounds, padding), ...settle });
   });
-  const goBack = useEffectEvent(() => goTo(before));
+  const goBack = useEffectEvent(() => before && goTo(before));
 
   useEffect(() => goTo(home), [map, home, padding]);
   useEffect(() => () => goBack(), []);

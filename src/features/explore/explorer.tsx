@@ -15,7 +15,7 @@ import { Browse } from "./browse";
 import { type Arrival, DOT_TIME, type Journey, LONGEST_WAIT, NEIGHBORHOOD, startOf } from "@/lib/journey";
 import { TravelingDot, Waiting } from "./traveling-dot";
 import { useMapPadding } from "./use-map-padding";
-import { browseHref, readBrowsedCity, viewHref } from "@/lib/view-state";
+import { browseHref, readBrowsedCity, readDrawnArea, viewHref } from "@/lib/view-state";
 
 /** The start screen and the map are one continuous place, so they share one component. */
 export function Explorer() {
@@ -139,5 +139,5 @@ export type ScreenProps = {
 function MapScreen(props: ScreenProps) {
   const params = useSearchParams();
   const city = useMemo(() => readBrowsedCity(new URLSearchParams(params)), [params]);
-  return city ? <Browse city={city} {...props} /> : <Block {...props} />;
+  return city ? <Browse city={city} drawn={readDrawnArea(new URLSearchParams(params))} {...props} /> : <Block {...props} />;
 }

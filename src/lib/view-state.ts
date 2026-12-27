@@ -28,12 +28,17 @@ export type ViewState = {
   year?: number;
 };
 
+/** The corners of the drawn area, or nothing when they make no shape. */
+export function readDrawnArea(params: URLSearchParams) {
+  const area = params.get("area");
+  return area && readArea(area) ? area : undefined;
+}
+
 export function readView(params: URLSearchParams): ViewState | null {
   const [lat, lon] = (params.get("at") ?? "").split(",").map(Number);
   // Without a name it is a spot someone just clicked, whose address is still being looked up.
   const label = params.get("q") ?? "";
   const city = findCity(params.get("city") ?? defaultCity.id);
-  const area = params.get("area");
   if (!city || !params.has("at") || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   return {
     city,
@@ -46,7 +51,7 @@ export function readView(params: URLSearchParams): ViewState | null {
       ...(params.get("street") === "on" && { isStreet: true }),
     },
     distance: distances.find((distance) => distance === Number(params.get("within"))) ?? 200,
-    area: readArea(area) && area ? area : undefined,
+    area: readDrawnArea(params),
     kind: kinds.find((kind) => kind === params.get("kind")),
     project: params.get("project") ?? undefined,
     owner: params.get("owner") === "on",
@@ -61,7 +66,7 @@ export function readBrowsedCity(params: URLSearchParams): City | null {
   return params.has("at") ? null : (findCity(params.get("city") ?? "") ?? null);
 }
 
-export const browseHref = (city: Pick<City, "id">) => `/map?city=${city.id}`;
+export const browseHref = (city: Pick<City, "id">, area?: string) => `/map?city=${city.id}${area ? `&area=${area}` : ""}`;
 
 type Destination = Partial<Omit<ViewState, "city">> & { city: Pick<City, "id">; place: Place };
 
